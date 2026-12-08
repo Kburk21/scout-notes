@@ -1,0 +1,1865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scout Notes: voice commentary to player notes</title>
+<meta name="claude:search" content="A scouting notebook for watching youth lacrosse games: dictate or type short notes and they are filed under the right player by team color and jersey number. Includes yes/no position checklists, handedness, ratings and a game picker, with a copyable weekend report. Plain, phone-first layout with large buttons.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1f5fbf">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scout Notes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root {
+    --bg: #f6f5f1; --panel: #ffffff; --ink: #1b1d1f; --muted: #646a70; --line: #e2e0d8;
+    --accent: #1f5fbf; --accent-ink: #fff; --live: #c62828; --plus: #1e7a3c; --minus: #b3261e;
+    --warn-bg: #fff4d6; --warn-line: #e9c46a; --chip: #eef2f8;
+    --teamA: #1f5fbf; --teamB: #5b5f66;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121416; --panel: #1b1e21; --ink: #eceae4; --muted: #a0a6ad; --line: #2c3035;
+      --accent: #5b9bff; --accent-ink: #0b1220; --chip: #243042; --warn-bg: #3a3116; --warn-line: #8a6d1f;
+      --teamA: #5b9bff; --teamB: #b8bcc2; --plus: #5cc581; --minus: #ff7a70; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 10px; }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 120px calc(16px + env(safe-area-inset-left)); }
+  header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  header .spacer { flex: 1; }
+  .gamebar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  .gamebar select { flex: 1; min-width: 0; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); font-weight: 600; }
+  .period { display: flex; gap: 4px; }
+  .period button { padding: 4px 8px; font-size: 13px; }
+  .period button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+  .mic-bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0 10px; display: grid;
+    grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .mic { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink);
+    font-size: 13px; font-weight: 600; }
+  .mic.on { background: var(--live); color: #fff; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(198,40,40,.45); } 50% { box-shadow: 0 0 0 10px rgba(198,40,40,0); } }
+  .live { min-height: 40px; }
+  .live .interim { color: var(--muted); font-style: italic; }
+  .live .hint { color: var(--muted); font-size: 13px; }
+  .typed { display: flex; gap: 8px; margin-top: 6px; }
+  .typed input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+
+  .grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 820px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .panel h2 .grow { flex: 1; }
+  details.panel { margin-bottom: 12px; }
+  details.panel > summary { cursor: pointer; font-weight: 600; }
+
+  .note { border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; }
+  .note:first-of-type { border-top: 0; }
+  .note .meta { color: var(--muted); font-size: 12px; line-height: 1.3; }
+  .note .text { margin: 2px 0 6px; }
+  .note .gm { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .note.starred .text::before { content: "★ "; color: #d49b00; }
+  .note.needs { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px; margin: 6px 0; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; background: var(--chip); border-radius: 999px; padding: 2px 9px;
+    font-size: 12px; border: 0; }
+  .chip.team-A { box-shadow: inset 3px 0 0 var(--teamA); }
+  .chip.team-B { box-shadow: inset 3px 0 0 var(--teamB); }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+  .tone-plus { color: var(--plus); font-weight: 600; }
+  .tone-minus { color: var(--minus); font-weight: 600; }
+  .conf { font-size: 11px; color: var(--muted); }
+  .conf.low { color: var(--minus); }
+  .actions { margin-left: auto; display: flex; gap: 4px; }
+  .actions button { padding: 2px 7px; font-size: 12px; }
+  select.reassign { font-size: 12px; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); max-width: 220px; }
+
+  .team-block { margin-bottom: 14px; }
+  .team-block h3 { font-size: 14px; margin: 4px 0 4px; display: flex; gap: 6px; align-items: center; }
+  .alias { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .alias input { flex: 1; min-width: 0; padding: 4px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 13px; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+  .player { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 4px;
+    border-radius: 8px; cursor: pointer; }
+  .player:hover { background: var(--chip); }
+  .player.sel { background: var(--chip); outline: 2px solid var(--accent); }
+  .player.quiet .name { font-weight: 500; }
+  .player .num { font-weight: 700; font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+  .player .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .player .sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player .count { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .committed { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--muted); border-radius: 4px; padding: 0 3px; margin-left: 4px; vertical-align: 1px; }
+  .stars { color: #d49b00; letter-spacing: 1px; }
+  .follow { color: #d49b00; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+  .more { font-size: 12px; padding: 3px 8px; margin-top: 4px; }
+
+  .games-list { display: grid; gap: 6px; margin-top: 8px; max-height: 50vh; overflow: auto; }
+  .gbtn { text-align: left; display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .gbtn .t { font-weight: 700; font-variant-numeric: tabular-nums; }
+  .gbtn .f { font-size: 12px; color: var(--muted); }
+  .gbtn.mine { border-color: var(--accent); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .filters select, .filters input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .filters input { flex: 1; min-width: 140px; }
+  .setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+  @media (max-width: 820px) { .setup-grid { grid-template-columns: 1fr; } }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 2px; }
+  .setup input, .setup textarea { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .setup textarea { min-height: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .help { font-size: 12px; color: var(--muted); }
+  .help code { background: var(--chip); padding: 0 4px; border-radius: 4px; }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; max-width: 90vw; }
+  .toast.show { opacity: .95; }
+  .filebtn { display: inline-block; margin: 6px 0; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer;
+    font-size: 13px; color: var(--ink); background: var(--panel); }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 3px 9px; font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .seg button.on { background: var(--ink); color: var(--bg); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: var(--bg); }
+  .card .hd { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .card .big { font-size: 22px; font-weight: 800; }
+  .checks { display: grid; gap: 6px; margin-top: 8px; }
+  .chk { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+  .chk span { font-size: 14px; }
+  .chk button { min-width: 44px; padding: 6px 0; font-weight: 700; }
+  .chk button.y.on { background: var(--plus); color: #fff; border-color: var(--plus); }
+  .chk button.n.on { background: var(--minus); color: #fff; border-color: var(--minus); }
+  .mini { font-size: 12px; letter-spacing: 1px; white-space: nowrap; }
+  .mini .y { color: var(--plus); } .mini .n { color: var(--minus); } .mini .u { color: var(--line); }
+  .hand { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 4px; margin-left: 4px; background: var(--chip); vertical-align: 1px; }
+  .hands { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .hands button { min-width: 44px; padding: 6px 4px; font-weight: 700; }
+  .hands button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .rate button { padding: 2px 6px; font-size: 16px; border: 0; background: none; color: #d49b00; }
+  .cl-edit textarea { width: 100%; min-height: 96px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px; }
+  .dlg { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-start; justify-content: center; padding: 12vh 12px 0; z-index: 50; }
+  .dlg.show { display: flex; }
+  .dlg > div { background: var(--bg); color: var(--ink); border-radius: 12px; padding: 14px; width: min(440px, 100%); box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  .dlg p { margin: 0 0 10px; white-space: pre-line; }
+  .dlg input { width: 100%; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .dlg .row { justify-content: flex-end; margin-top: 12px; gap: 8px; }
+  .dlg button { min-height: 44px; min-width: 88px; }
+  .board { margin: 8px 0 12px; display: grid; gap: 8px; }
+  .board:empty { display: none; }
+  .bteam { border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px 8px; }
+  .bteam.team-A { border-left: 5px solid var(--teamA); } .bteam.team-B { border-left: 5px solid var(--teamB); }
+  .bteam .bh { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 6px; }
+  .bteam .bh b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; }
+  .bchip { position: relative; display: flex; flex-direction: column; align-items: center; padding: 4px 2px; min-height: 44px; border: 1px dashed var(--line);
+    border-radius: 8px; background: transparent; color: var(--ink); line-height: 1.1; }
+  .bchip .n { font-size: 17px; font-weight: 800; }
+  .bchip .l { font-size: 10px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .75; }
+  .bchip.got { border-style: solid; background: var(--chip); }
+  .bchip.team-A.got { border-color: var(--teamA); } .bchip.team-B.got { border-color: var(--teamB); }
+  .bchip .c { position: absolute; top: -5px; right: -4px; font-size: 10px; font-weight: 700; background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 0 5px; }
+  .bchip .k { position: absolute; top: -5px; left: -3px; font-size: 10px; color: var(--plus); font-weight: 800; }
+  .bchip.last { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .bchip.sel { background: var(--accent); color: var(--accent-ink); }
+  .bchip.com .n::after { content: 'C'; font-size: 9px; vertical-align: super; margin-left: 1px; }
+  .bcard { margin-top: 8px; }
+  .bcard .card { margin-bottom: 0; border-width: 2px; }
+  .bcard .recent { margin-top: 8px; font-size: 14px; display: grid; gap: 4px; }
+  .bcard .close { float: right; min-width: 44px; min-height: 36px; }
+  .sc { font-size: 11px; font-weight: 800; border-radius: 4px; padding: 0 4px; background: var(--ink); color: var(--bg); margin-right: 4px; vertical-align: 1px; }
+  .scoutrow { display: flex; gap: 8px; align-items: center; }
+  .scoutrow input { width: 5em; font-size: 16px; padding: 6px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .pg { font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .bookrow { display: flex; gap: 6px; align-items: center; margin: 8px 0 4px; flex-wrap: wrap; }
+  .bookrow input { width: 4.5em; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .bookrow button { min-height: 40px; }
+  .book { border: 2px solid var(--ink); border-radius: 10px; padding: 8px; margin: 6px 0 10px; }
+  .book .bh { display: flex; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+  .book .bh b { flex: 1; }
+  .brow { display: block; width: 100%; text-align: left; padding: 8px 6px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); border-radius: 0; }
+  .brow .num { display: inline-block; min-width: 2.2em; font-size: 18px; font-weight: 800; }
+  .brow.has { background: var(--chip); }
+  .bnotes { margin: 2px 0 0 2.6em; font-size: 14px; display: grid; gap: 3px; }
+  .bnotes .when { opacity: .65; font-size: 12px; }
+  /* phone: keep last so it overrides the rules above */
+  @media (max-width: 600px) {
+    .wrap { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(10px + env(safe-area-inset-right)); }
+    .mic { width: 56px; height: 56px; }
+    .typed input, .alias input, .filters input, .filters select, .gamebar select, textarea { font-size: 16px; } /* stops iPhone zooming in on focus */
+    .note { grid-template-columns: 34px minmax(0, 1fr); gap: 6px; }
+    .actions { margin-left: 0; width: 100%; }
+    .actions select.reassign { flex: 1; min-width: 0; max-width: none; }
+    .period { overflow-x: auto; max-width: 100%; }
+    .panel { padding: 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Scout Notes</h1>
+    <span class="help" id="eventLabel"></span>
+    <span class="spacer"></span>
+    <div class="period" id="periodBtns"></div>
+  </header>
+
+  <div id="support"></div>
+
+  <div class="gamebar">
+    <select id="gameSel" aria-label="Current game"></select>
+    <button id="pickGameBtn" class="primary">Pick a game</button>
+  </div>
+
+  <details class="panel" id="picker">
+    <summary>Pick a game</summary>
+    <div id="eventPicker"></div>
+    <details style="margin-top:12px" id="customBox">
+      <summary class="help" style="cursor:pointer">Custom game (not in the event book)</summary>
+      <div class="setup">
+        <div class="setup-grid">
+          <div>
+            <label for="cA">Team 1 name</label><input id="cA" placeholder="Team 91 NJ">
+            <label for="cAAlias">What you'll call them out loud (comma separated)</label><input id="cAAlias" placeholder="white, team 91, 91">
+            <label for="cARoster">Roster (optional): paste from a spreadsheet, or one player per line</label>
+            <textarea id="cARoster" placeholder="12 Jake Smith A 2028"></textarea>
+            <label class="filebtn">Load roster file (.csv / .txt)<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" data-roster-file="cARoster" hidden></label>
+          </div>
+          <div>
+            <label for="cB">Team 2 name</label><input id="cB" placeholder="True National Black">
+            <label for="cBAlias">What you'll call them out loud</label><input id="cBAlias" placeholder="green, true, true national">
+            <label for="cBRoster">Roster (optional)</label>
+            <textarea id="cBRoster" placeholder="#3 Ty Walker D '29"></textarea>
+            <label class="filebtn">Load roster file (.csv / .txt)<input type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" data-roster-file="cBRoster" hidden></label>
+          </div>
+        </div>
+        <div class="row" style="margin-top:8px"><button class="primary" id="customCreate">Start this game</button><span class="help" id="customMsg"></span></div>
+      </div>
+    </details>
+  </details>
+
+  <div class="mic-bar">
+    <button class="mic" id="micBtn" aria-pressed="false" title="Start / stop listening (space bar)">Start</button>
+    <div>
+      <div class="live" id="live"><span class="hint">Lead with team + number: “White 12, great split dodge, finished low to high.”</span></div>
+      <form class="typed" id="typedForm" autocomplete="off">
+        <input id="typed" placeholder="…or type / keyboard-dictate a note" aria-label="Type a note" enterkeyhint="send" autocapitalize="off">
+        <button type="submit">Add</button>
+      </form>
+    </div>
+  </div>
+  <form id="bookForm" class="bookrow" autocomplete="off">
+    <label for="bookPg">Book page</label><input id="bookPg" inputmode="numeric" pattern="[0-9]*" placeholder="75" maxlength="3">
+    <button type="submit">Go</button><span class="help">see that team with all your notes</span>
+  </form>
+  <div id="bookView"></div>
+  <div id="board" class="board"></div>
+
+  <details class="panel" id="importBox">
+    <summary>Import a transcript (dictated on your phone)</summary>
+    <p class="help">Paste one game's Apple Notes dictation or Voice Memos transcript. It goes into the game selected above and is read top to bottom as if said live:
+      team + number starts a player, following sentences stay with that player, and <code>second quarter</code> / <code>scratch that</code> / <code>star that</code> work.</p>
+    <textarea id="importText" style="width:100%;min-height:140px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px"
+      placeholder="White 12. Great split dodge, finished low to high.&#10;Green 22 big slide, caused a turnover.&#10;Second quarter.&#10;White 4 scoops a ground ball and pushes it."></textarea>
+    <div class="row" style="margin-top:6px">
+      <button class="primary" id="importBtn">Import notes</button>
+      <button id="undoImport" hidden>Undo last import</button>
+      <span class="help" id="importMsg"></span>
+    </div>
+  </details>
+  <details class="panel" id="shareBox">
+    <summary>Two scouts: share notes with a teammate</summary>
+    <div class="scoutrow" style="margin:6px 0"><label for="scoutIn" style="margin:0">Your initials</label><input id="scoutIn" data-scout="1" maxlength="4" placeholder="KB"></div>
+    <p class="help">Each of you uses the app on your own phone with your own initials. To combine: tap <b>Copy my notes</b>, send the text to the other scout however you like,
+      and they paste it below and tap <b>Add teammate's notes</b>. Notes keep their initials; adding the same text twice does nothing. Event games only.</p>
+    <div class="row"><button id="shareCopy">Copy my notes</button><span class="help" id="shareMsg"></span></div>
+    <textarea id="shareText" style="width:100%;min-height:90px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px" placeholder="Paste your teammate's copied notes here"></textarea>
+    <div class="row" style="margin-top:6px"><button class="primary" id="shareAdd">Add teammate's notes</button></div>
+  </details>
+
+  <div class="grid">
+    <section class="panel">
+      <h2><span class="grow" id="feedTitle">Notes</span>
+        <span class="seg"><button data-view="game">This game</button><button data-view="all">All games</button></span>
+        <button id="clearFilter" hidden>Show all</button>
+      </h2>
+      <div id="feed"></div>
+    </section>
+    <section class="panel">
+      <h2><span class="grow">Players</span>
+        <button id="exportMd" title="Download the weekend report">Report .md</button>
+        <button id="exportCsv" title="Download every note as CSV">CSV</button>
+        <button id="copyMd" title="Copy the report">Copy</button>
+        <button id="copySheet" class="primary" title="Copy one row per player, in the Google Sheet's columns">Copy for Sheet</button>
+      </h2>
+      <div id="players"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="deleteGame">Delete this game</button>
+        <button id="wipe">Erase everything</button>
+      </div>
+      <details style="margin-top:12px" id="clBox">
+        <summary class="help" style="cursor:pointer">Position checklists (edit your five)</summary>
+        <p class="help" id="clNote"></p>
+        <div class="cl-edit" id="clEdit"></div>
+        <button id="clReset" class="more">Reset to the drafts</button>
+      </details>
+      <details style="margin-top:12px">
+        <summary class="help" style="cursor:pointer">Voice commands</summary>
+        <ul class="help">
+          <li><code>white 12 …</code>, <code>number 12 …</code>, <code>12 for green …</code>, or a last name: routes the note</li>
+          <li>No player said: the note goes to whoever you talked about last</li>
+          <li><code>scratch that</code> / <code>undo</code>: removes the last note</li>
+          <li><code>star that</code>: flags the last note and the player to follow up</li>
+          <li><code>second quarter</code>, <code>halftime</code>, <code>overtime</code>: sets the period</li>
+          <li><code>rating four</code> anywhere in a note: 1–5 rating for that player</li>
+          <li>Hand: <code>lefty</code> / <code>righty</code>, <code>left usable right</code>, <code>right usable left</code>, <code>two handed</code></li>
+          <li>Checklist: <code>checklist yes yes no yes no</code> or <code>footwork yes</code></li>
+          <li>Several players in one breath: start each with <code>and</code> / <code>then</code> + team + number</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* Scout Notes — note router.
+ * Turns one spoken utterance into: which player(s) it is about, tags, tone, or a command.
+ * Rule-based and offline on purpose (no API key, no cost). Works in the browser and in Node for tests.
+ */
+(function (root) {
+  'use strict';
+
+  var ONES = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+    ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17,
+    eighteen: 18, nineteen: 19 };
+  var TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  // Speech engines often hear these instead of the number.
+  var SOUNDALIKE = { won: 1, to: null, too: 2, for: null, fore: 4, ate: 8 };
+
+  var NUMBER_PREFIX = { number: 1, no: 1, num: 1, jersey: 1 };
+  var FILLER = { ok: 1, okay: 1, so: 1, and: 1, now: 1, um: 1, uh: 1, alright: 1, also: 1, then: 1, the: 1, oh: 1 };
+  var STOP_AFTER_NUMBER = /^(yards?|yard|seconds?|minutes?|goals?|assists?|saves?|shots?|times?|feet|ft|percent|of|on|v|vs|versus|nothing|zip)$/;
+  var GENERIC_TEAM_WORDS = { lacrosse: 1, lax: 1, club: 1, team: 1, the: 1, boys: 1, girls: 1, select: 1, elite: 1,
+    blue: 0, white: 0, black: 0, red: 0 }; // colors stay usable as aliases
+  var POSITION = /^(a|att|attack|attackman|m|mid|middie|midfield|midfielder|d|def|defense|defenseman|g|goalie|gk|lsm|fo|fogo|ssdm|lsm\/d|a\/m|m\/d)$/i;
+
+  var TAGS = [
+    ['Dodging', /\b(dodg\w*|split\w*|roll(ed|s)? back|question mark|face dodge|swim|bull dodge|beat (his|her|the) (man|defender|guy|girl)|turn(ed|s)? the corner|sweep\w*|hesi\w*|change of direction)\b/],
+    ['Shooting', /\b(shot|shoot\w*|scor\w*|goal|finish\w*|rip(ped|s)?|top cheddar|low to high|high to low|sniper|bar down|five hole|bur(y|ies|ied)|snip\w*|rocket|on cage|on goal)\b/],
+    ['Feeding', /\b(feed\w*|fed|assist\w*|pass\w*|dish\w*|hit (him|her) (in stride)?|skip pass|vision)\b/],
+    ['Ground balls', /\b(ground ?balls?|gbs?|scoop\w*|loose ball)\b/],
+    ['Faceoffs', /\b(face ?offs?|fogo|clamp\w*|draw control|draws?)\b/],
+    ['Defense', /\b(slid\w*|slide|on ball|takeaway|take away|check(ed|s)?|lift check|poke|caus\w* (a )?turnover|footwork|approach|recover\w*|lock(ed)? (him|her) down|shut down)\b/],
+    ['Goalie', /\b(saves?|saved|goalie|keeper|big stop|outlet pass|in the cage|tracked the ball)\b/],
+    ['Transition', /\b(transition|fast ?break|clear(ed|s|ing)?|ride|rides|riding|push(ed)? (it|the ball)|up ?field)\b/],
+    ['Stick skills', /\b(stick ?skills?|off(-| )hand|weak ?hand|left hand|right hand|both hands|soft hands|cradl\w*|catch\w*|dropp\w*|clean (catch|stick))\b/],
+    ['Athleticism', /\b(speed|fast|quick\w*|athlet\w*|explosive|strong|strength|size|big body|first step|burst|agil\w*)\b/],
+    ['Lax IQ', /\b(iq|smart|reads?|read the|vision|decision\w*|patient|poise\w*|composed|awareness|off ball|off-ball|cut(s|ting)?)\b/],
+    ['Effort', /\b(hustl\w*|effort|motor|compet\w*|never quits|works? hard|gritty|grit|lazy|jog\w*|dogg\w*)\b/],
+    ['Leadership', /\b(lead\w*|talk\w*|communicat\w*|vocal|captain|organiz\w*|calls? out)\b/]
+  ];
+  var POSITIVE = /\b(great|nice|good|excellent|elite|strong|beautiful|sweet|impressive|smart|clean|quick|fast|love|loved|solid|unreal|awesome|filthy|dime|perfect|big time|wow|stud|real deal|legit|confident)\b/g;
+  var NEGATIVE = /\b(bad|poor|weak|slow|late|lazy|missed|miss(es)?|dropped|drops|turnover|turned it over|beat|burned|sloppy|forced|rushed|struggl\w*|careless|out of position|jogg\w*|doesn'?t|didn'?t|can'?t|not great|needs work)\b/g;
+
+  function normalize(text) {
+    return String(text || '')
+      .toLowerCase()
+      .replace(/[’']/g, "'")
+      .replace(/#\s*(\d)/g, 'number $1')
+      .replace(/\bno\.\s*(\d)/g, 'number $1')
+      .replace(/(\d)(st|nd|rd|th)\b/g, '$1 $2')
+      .replace(/-/g, ' ')
+      .replace(/[^a-z0-9' ]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Reads a jersey number starting at tokens[i]. Returns {value, len} or null.
+  function readNumber(tokens, i, allowSoundalike) {
+    var t = tokens[i];
+    if (t === undefined) return null;
+    if (/^\d{1,2}$/.test(t)) return { value: parseInt(t, 10), len: 1 };
+    if (/^0\d$/.test(t)) return { value: parseInt(t, 10), len: 1 };
+    if (TENS.hasOwnProperty(t)) {
+      var n = tokens[i + 1];
+      if (n && ONES.hasOwnProperty(n) && ONES[n] > 0 && ONES[n] < 10) return { value: TENS[t] + ONES[n], len: 2 };
+      return { value: TENS[t], len: 1 };
+    }
+    if (ONES.hasOwnProperty(t) && t !== 'oh') {
+      // "one two" style digit-by-digit: "two three" -> 23
+      var n2 = tokens[i + 1];
+      if (n2 && ONES.hasOwnProperty(n2) && ONES[t] < 10 && ONES[n2] < 10 && ONES[t] > 0) {
+        return { value: ONES[t] * 10 + ONES[n2], len: 2 };
+      }
+      return { value: ONES[t], len: 1 };
+    }
+    if (allowSoundalike && SOUNDALIKE[t] != null) return { value: SOUNDALIKE[t], len: 1 };
+    return null;
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    var m = a.length, n = b.length, prev = [], cur = [], i, j;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur = [i];
+      for (j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      prev = cur;
+    }
+    return prev[n];
+  }
+
+  function nameMatches(token, name) {
+    if (!name || name.length < 3) return false;
+    if (token === name) return true;
+    if (name.length >= 5 && token.length >= 4 && Math.abs(token.length - name.length) <= 1) {
+      return levenshtein(token, name) <= 1;
+    }
+    return false;
+  }
+
+  function teamAliases(team) {
+    var words = [];
+    String(team.aliases || '').toLowerCase().split(/[,;/]+/).forEach(function (w) {
+      w = normalize(w);
+      if (w) words.push(w);
+    });
+    // Spoken names given: use only those, so words like "true" or "national" in a team name
+    // don't hijack ordinary speech. None given: fall back to the distinctive words of the name.
+    if (words.length) return words;
+    String(team.name || '').toLowerCase().split(/[^a-z0-9]+/).forEach(function (w) {
+      if (w.length > 2 && !GENERIC_TEAM_WORDS[w] && !/^\d+$/.test(w)) words.push(w);
+    });
+    return words;
+  }
+
+  // Finds team mentions. Returns array of {teamId, start, len}.
+  function findTeams(tokens, teams) {
+    var out = [];
+    teams.forEach(function (team) {
+      teamAliases(team).forEach(function (alias) {
+        var parts = alias.split(' ');
+        for (var i = 0; i + parts.length <= tokens.length; i++) {
+          var ok = true;
+          for (var k = 0; k < parts.length; k++) if (tokens[i + k] !== parts[k]) { ok = false; break; }
+          if (ok) out.push({ teamId: team.id, start: i, len: parts.length });
+        }
+      });
+    });
+    return out.sort(function (a, b) { return a.start - b.start; });
+  }
+
+  function isFillerPrefix(tokens, i) {
+    for (var k = 0; k < i; k++) if (!FILLER[tokens[k]]) return false;
+    return true;
+  }
+
+  // Finds jersey references. Returns array of {number, teamId|null, start, end, explicit}.
+  function findNumberRefs(tokens, teamHits) {
+    var refs = [];
+    var teamAt = {};
+    var inTeam = {};
+    teamHits.forEach(function (h) {
+      teamAt[h.start + h.len] = h; teamAt['end' + h.start] = h;
+      for (var k = 0; k < h.len; k++) inTeam[h.start + k] = 1;
+    });
+    for (var i = 0; i < tokens.length; i++) {
+      if (inTeam[i]) continue;
+      var prev = tokens[i - 1];
+      var afterPrefix = prev && NUMBER_PREFIX[prev];
+      var afterTeam = teamAt[i];
+      var num = readNumber(tokens, i, afterPrefix || !!afterTeam);
+      if (!num) continue;
+      var next = tokens[i + num.len];
+      if (next && STOP_AFTER_NUMBER.test(next) && !afterPrefix) continue;
+      if (prev && /^(quarter|q|period|half|rating|rate|rated|grade|graded)$/.test(prev)) continue;
+      var teamId = null, start = i, explicit = false;
+      if (afterTeam) {
+        teamId = afterTeam.teamId; start = afterTeam.start; explicit = true;
+        // "blue number 12": prefix sits between team and number
+      } else if (afterPrefix) {
+        explicit = true; start = i - 1;
+        var tp = teamAt[i - 1];
+        if (tp) { teamId = tp.teamId; start = tp.start; }
+      } else if (isFillerPrefix(tokens, i)) {
+        // bare number to open an utterance: "12 with a nice dodge"
+        explicit = false;
+      } else {
+        continue;
+      }
+      if (!teamId) {
+        // team said right after the number: "23 white", "23 for white", "23 from blue"
+        var j = i + num.len;
+        var tAfter = teamAt['end' + j] || (/^(for|from|on|of)$/.test(tokens[j] || '') && teamAt['end' + (j + 1)]);
+        if (tAfter) { teamId = tAfter.teamId; explicit = true; }
+      }
+      if (num.value > 99) continue;
+      refs.push({ number: num.value, teamId: teamId, start: start, end: i + num.len, explicit: explicit });
+      i += num.len - 1;
+    }
+    return refs;
+  }
+
+  function findNameRefs(tokens, players, teamHits) {
+    var refs = [], skip = {};
+    // a word used as a team name ("green") must not also match a player's name ("Greene")
+    (teamHits || []).forEach(function (h) { for (var k = 0; k < h.len; k++) skip[h.start + k] = 1; });
+    players.forEach(function (p) {
+      var last = String(p.last || '').toLowerCase();
+      var first = String(p.first || '').toLowerCase();
+      for (var i = 0; i < tokens.length; i++) {
+        if (skip[i]) continue;
+        if (nameMatches(tokens[i], last)) refs.push({ playerId: p.id, start: i, strength: 2 });
+        else if (nameMatches(tokens[i], first)) refs.push({ playerId: p.id, start: i, strength: 1, firstOnly: true });
+      }
+    });
+    // A first name shared by several players is ambiguous: drop it.
+    var firstCounts = {};
+    refs.forEach(function (r) { if (r.firstOnly) firstCounts[r.start] = (firstCounts[r.start] || 0) + 1; });
+    return refs.filter(function (r) { return !r.firstOnly || firstCounts[r.start] === 1; });
+  }
+
+  function detectCommand(t) {
+    var m;
+    if (/^(scratch that|undo( that)?|delete (that|last( note)?)|never mind|nevermind|strike that)$/.test(t)) return { type: 'undo' };
+    if (/^(star|flag|highlight|mark) (that|it|him|her|this|last( note)?)$/.test(t)) return { type: 'star' };
+    m = t.match(/^(?:start (?:of )?)?(?:the )?(first|second|third|fourth|1 ?st|2 ?nd|3 ?rd|4 ?th|1|2|3|4) (quarter|half)$/) ||
+        t.match(/^(quarter|q|period) (1|2|3|4|one|two|three|four)$/);
+    if (m) {
+      var map = { first: 1, '1 st': 1, '1st': 1, '1': 1, one: 1, second: 2, '2 nd': 2, '2nd': 2, '2': 2, two: 2,
+        third: 3, '3 rd': 3, '3rd': 3, '3': 3, three: 3, fourth: 4, '4 th': 4, '4th': 4, '4': 4, four: 4 };
+      if (m[2] === 'quarter' || m[2] === 'half') return { type: 'period', value: (m[2] === 'half' ? 'H' : 'Q') + map[m[1]] };
+      return { type: 'period', value: 'Q' + map[m[2]] };
+    }
+    if (/^(halftime|half time)$/.test(t)) return { type: 'period', value: 'Half' };
+    if (/^(overtime|ot|sudden victory)$/.test(t)) return { type: 'period', value: 'OT' };
+    if (/^(warm ?ups?|pregame|pre game)$/.test(t)) return { type: 'period', value: 'Warmups' };
+    return null;
+  }
+
+  function findRating(t) {
+    var m = t.match(/\b(?:rating|rate|rated|grade|graded|give (?:him|her|them) an?)\s+(?:a |an |is )?(\d|one|two|three|four|five)\b(?:\s*(?:out of|of)\s*(?:5|five))?/);
+    if (!m) return null;
+    var words = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+    var v = words[m[1]] || parseInt(m[1], 10);
+    return v >= 1 && v <= 5 ? v : null;
+  }
+
+  function findTags(t) {
+    var tags = [];
+    TAGS.forEach(function (pair) { if (pair[1].test(t)) tags.push(pair[0]); });
+    return tags;
+  }
+
+  // Phrases where a "negative" word is actually good for the player being described.
+  var GOOD_PHRASES = /\b(caus\w*|forc\w*|creat\w*|generat\w*) (a |another |two |the )?turnovers?\b|\bbeat (his|her|the|a) (man|defender|guy|girl|kid|goalie)\b|\bdidn'?t (quit|stop|give up|back down)\b|\bnever (quits|stops|gives up)\b|\bnot (bad|afraid)\b/g;
+  function tone(t) {
+    var good = (t.match(GOOD_PHRASES) || []).length;
+    t = t.replace(GOOD_PHRASES, ' ');
+    var pos = (t.match(POSITIVE) || []).length + good;
+    var neg = (t.match(NEGATIVE) || []).length;
+    if (pos > neg) return 'plus';
+    if (neg > pos) return 'minus';
+    return 'neutral';
+  }
+
+  /**
+   * route(text, state)
+   * state: { teams:[{id,name,aliases}], players:[{id,teamId,number,first,last}], lastPlayerId, lastTeamId }
+   * returns { command } or a note plan:
+   *   { text, playerIds:[...], newPlayers:[{teamId, number}], teamId, matchedBy, confidence, tags, tone, rating }
+   */
+  function route(text, state) {
+    var t = normalize(text);
+    if (!t) return null;
+    var cmd = detectCommand(t);
+    if (cmd) return { command: cmd, text: text };
+
+    var teams = state.teams || [];
+    var players = state.players || [];
+    var tokens = t.split(' ');
+    var teamHits = findTeams(tokens, teams);
+    var numRefs = findNumberRefs(tokens, teamHits);
+    var nameRefs = findNameRefs(tokens, players, teamHits);
+
+    var hits = []; // {start, playerId?, newPlayer?, by, strong}
+    numRefs.forEach(function (r) {
+      var teamId = r.teamId;
+      var candidates = players.filter(function (p) {
+        return Number(p.number) === r.number && (!teamId || p.teamId === teamId);
+      });
+      if (!teamId && candidates.length > 1) {
+        var pref = candidates.filter(function (p) { return p.teamId === state.lastTeamId; });
+        if (pref.length === 1) candidates = pref;
+      }
+      if (candidates.length === 1) {
+        hits.push({ start: r.start, playerId: candidates[0].id, by: teamId ? 'team + number' : 'number', strong: r.explicit || !!teamId });
+      } else if (candidates.length === 0) {
+        var tId = teamId || state.lastTeamId || (teams[0] && teams[0].id) || null;
+        if (tId && (r.explicit || teamId)) {
+          hits.push({ start: r.start, newPlayer: { teamId: tId, number: r.number }, by: teamId ? 'team + number (new)' : 'number (new, guessed team)', strong: !!teamId });
+        } else if (tId) {
+          hits.push({ start: r.start, newPlayer: { teamId: tId, number: r.number }, by: 'number (new, guessed team)', strong: false });
+        }
+      } else {
+        // Same number on both teams, no team said, no recent team to go on.
+        hits.push({ start: r.start, ambiguous: candidates.map(function (p) { return p.id; }), by: 'number (both teams)', strong: false });
+      }
+    });
+    nameRefs.forEach(function (r) {
+      if (hits.some(function (h) { return h.playerId === r.playerId; })) return;
+      hits.push({ start: r.start, playerId: r.playerId, by: r.firstOnly ? 'first name' : 'name', strong: !r.firstOnly });
+    });
+    // earlier mention first; on a tie a jersey number beats a name
+    hits.sort(function (a, b) { return (a.start - b.start) || ((a.playerId && /name/.test(a.by) ? 1 : 0) - (b.playerId && /name/.test(b.by) ? 1 : 0)); });
+
+    var plan = {
+      text: String(text).trim(),
+      playerIds: [],
+      newPlayers: [],
+      ambiguous: null,
+      teamId: teamHits.length ? teamHits[0].teamId : null,
+      matchedBy: null,
+      confidence: 'low',
+      tags: findTags(t),
+      tone: tone(t),
+      rating: findRating(t)
+    };
+
+    if (hits.length) {
+      var first = hits[0];
+      plan.matchedBy = first.by;
+      plan.confidence = first.strong ? 'high' : 'medium';
+      hits.forEach(function (h) {
+        if (h.playerId && plan.playerIds.indexOf(h.playerId) < 0) plan.playerIds.push(h.playerId);
+        if (h.newPlayer) plan.newPlayers.push(h.newPlayer);
+        if (h.ambiguous && !plan.ambiguous) plan.ambiguous = h.ambiguous;
+      });
+      if (!plan.playerIds.length && !plan.newPlayers.length && plan.ambiguous) plan.confidence = 'low';
+      // primary player = the first one mentioned
+      plan.primary = first.playerId || (first.newPlayer ? 'new:0' : null);
+    } else if (state.lastPlayerId) {
+      plan.playerIds = [state.lastPlayerId];
+      plan.matchedBy = 'carried over from last note';
+      plan.confidence = 'low';
+      plan.primary = state.lastPlayerId;
+    } else {
+      plan.matchedBy = 'no player heard';
+      plan.primary = null;
+    }
+    return plan;
+  }
+
+  /**
+   * Chrome sometimes hands back one long final result covering several players.
+   * Split before each team-qualified jersey reference ("... white 7 ...") when the piece before it is a real sentence.
+   */
+  function split(text, state) {
+    var raw = String(text || '').trim();
+    var t = normalize(raw);
+    if (!t) return [];
+    var tokens = t.split(' ');
+    var refs = findNumberRefs(tokens, findTeams(tokens, state.teams || []))
+      .filter(function (r) { return r.teamId; });
+    // Only cut where the speaker clearly moved on ("... and white 7 ...", "... then blue 3 ..."),
+    // so "12 feeds white 7" stays one note that mentions both players.
+    var CONNECTOR = /^(and|then|now|next|also|ok|okay|alright)$/;
+    var cuts = [0], drop = {};
+    refs.forEach(function (r) {
+      var lastCut = cuts[cuts.length - 1];
+      if (r.start - lastCut >= 4 && CONNECTOR.test(tokens[r.start - 1] || '')) { cuts.push(r.start); drop[r.start - 1] = 1; }
+    });
+    if (cuts.length === 1) return [raw];
+    var pieces = [];
+    for (var i = 0; i < cuts.length; i++) {
+      var end = cuts[i + 1] === undefined ? tokens.length : cuts[i + 1];
+      if (drop[end - 1]) end -= 1;
+      pieces.push(tokens.slice(cuts[i], end).join(' '));
+    }
+    return pieces;
+  }
+
+  function splitCells(line, delim) {
+    if (delim === '\t') return line.split('\t').map(function (c) { return c.trim(); });
+    var cells = [], cur = '', q = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if (ch === delim && !q) { cells.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    cells.push(cur.trim());
+    return cells;
+  }
+
+  function normGrad(v) {
+    var m = String(v || '').match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/);
+    if (m) return m[1];
+    m = String(v || '').trim().match(/^'?(\d{2})$/);
+    return m ? '20' + m[1] : '';
+  }
+
+  // Spreadsheet / CSV export with a header row: "#, First, Last, Pos, Grad Year, High School, ..."
+  function parseTable(lines) {
+    var delim = lines[0].indexOf('\t') >= 0 ? '\t' : ',';
+    var head = splitCells(lines[0], delim).map(function (h) { return h.toLowerCase().replace(/[^a-z#. ]/g, '').trim(); });
+    var col = {};
+    head.forEach(function (h, i) {
+      if (col.number == null && /^(#|no\.?|num|number|jersey|jersey #|jersey no\.?|jersey number|uniform|uniform #|uniform number)$/.test(h)) col.number = i;
+      else if (col.first == null && /^first( name)?$/.test(h)) col.first = i;
+      else if (col.last == null && /^last( name)?$/.test(h)) col.last = i;
+      else if (col.name == null && /^(name|player|player name|full name|athlete|athlete name)$/.test(h)) col.name = i;
+      else if (col.position == null && /^(pos\.?|position|positions)$/.test(h)) col.position = i;
+      else if (col.grad == null && /(grad|class|yog|year)/.test(h)) col.grad = i;
+    });
+    if (col.number == null || (col.first == null && col.last == null && col.name == null)) return null;
+    var out = [];
+    lines.slice(1).forEach(function (line) {
+      var c = splitCells(line, delim);
+      var num = parseInt(String(c[col.number] || '').replace(/[^\d]/g, ''), 10);
+      var first = col.first != null ? c[col.first] || '' : '';
+      var last = col.last != null ? c[col.last] || '' : '';
+      if (col.name != null && !first && !last) {
+        var nm = (c[col.name] || '').trim();
+        if (nm.indexOf(',') > 0) { last = nm.split(',')[0].trim(); first = nm.split(',').slice(1).join(' ').trim(); }
+        else { var w = nm.split(/\s+/); first = w.length > 1 ? w[0] : ''; last = w.length > 1 ? w.slice(1).join(' ') : w[0] || ''; }
+      }
+      if (isNaN(num) && !first && !last) return;
+      out.push({ number: isNaN(num) || num > 99 ? null : num, first: first, last: last,
+        position: col.position != null ? String(c[col.position] || '').toUpperCase() : '',
+        grad: col.grad != null ? normGrad(c[col.grad]) : '' });
+    });
+    return out;
+  }
+
+  /** Parses a roster: a spreadsheet/CSV with a header row, or free lines like "12 Jake Smith A 2028" / "#7, Ava Jones, M, '29". */
+  function parseRoster(textBlock) {
+    var lines = String(textBlock || '').replace(/^﻿/, '').split(/\r?\n/).filter(function (l) { return l.trim(); });
+    if (!lines.length) return [];
+    if (/[\t,]/.test(lines[0])) {
+      var table = parseTable(lines);
+      if (table) return table;
+    }
+    var out = [];
+    lines.forEach(function (line) {
+      var l = line.trim();
+      var parts = l.replace(/[#,\t|]+/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
+      var number = null, names = [], position = '', grad = '', done = false;
+      parts.forEach(function (p) {
+        var clean = p.replace(/[()]/g, '');
+        if (number === null && /^\d{1,2}$/.test(clean)) { number = parseInt(clean, 10); return; }
+        if (/^'?\d{2}$/.test(clean) && number !== null && names.length) { grad = '20' + clean.replace("'", ''); done = true; return; }
+        if (/^(19|20)\d{2}$/.test(clean)) { grad = clean; done = true; return; }
+        if (POSITION.test(clean) && names.length >= 1) { position = clean.toUpperCase(); done = true; return; }
+        // after position/grad, the rest is school, town, height etc.: not part of the name
+        if (!done && names.length < 3 && /^[A-Za-z][A-Za-z.'-]*$/.test(clean)) names.push(clean);
+      });
+      if (number === null && !names.length) return;
+      out.push({
+        number: number,
+        first: names.length > 1 ? names[0] : '',
+        last: names.length > 1 ? names.slice(1).join(' ') : (names[0] || ''),
+        position: position,
+        grad: grad
+      });
+    });
+    return out;
+  }
+
+  /**
+   * Breaks a pasted transcript (Voice Memos / Notes / dictation) into utterances.
+   * Splits on line breaks and sentence ends; glues tiny fragments like "Blue 12." onto the next sentence.
+   */
+  function splitTranscript(textBlock, state) {
+    state = state || { teams: [], players: [] };
+    function mentionsPlayer(str) {
+      var tk = normalize(str).split(' '), th = findTeams(tk, state.teams || []);
+      return findNumberRefs(tk, th).length > 0 || findNameRefs(tk, state.players || [], th).length > 0;
+    }
+    var raw = String(textBlock || '')
+      .replace(/^﻿/, '')
+      .replace(/\r/g, '')
+      // timestamps some apps put in front of lines: "0:42", "[00:01:13]", "12:03 PM"
+      .replace(/^\s*\[?\(?\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?\]?\)?\s*[-–—:]?\s*/gm, '')
+      .replace(/\b[Nn]o\.\s*(\d)/g, 'number $1')
+      .replace(/#\s*(\d)/g, 'number $1');
+    var parts = [];
+    raw.split(/\n+/).forEach(function (line) {
+      line.split(/(?<=[.!?])\s+/).forEach(function (s) {
+        s = s.replace(/^[\s\-–—•*]+/, '').replace(/[.!?]+$/, '').trim();
+        if (s) parts.push(s);
+      });
+    });
+    var out = [];
+    for (var i = 0; i < parts.length; i++) {
+      var cur = parts[i];
+      var words = normalize(cur).split(' ').filter(Boolean).length;
+      if (words <= 3 && !detectCommand(normalize(cur))) {
+        var ref = mentionsPlayer(cur);
+        // "Blue 12." on its own: the description is in the next sentence.
+        if (ref && i + 1 < parts.length && !detectCommand(normalize(parts[i + 1]))) { parts[i + 1] = cur + ', ' + parts[i + 1]; continue; }
+        // "Rating 5." / "Nice." on its own: it belongs to the sentence before.
+        if (!ref && out.length && !detectCommand(normalize(out[out.length - 1]))) { out[out.length - 1] += ', ' + cur; continue; }
+      }
+      out.push(cur);
+    }
+    return out;
+  }
+
+  // ---------- position checklists ----------
+  var YES_STRICT = /^(yes|yeah|yep|yup|ya|yea|check)$/;
+  var NO_STRICT = /^(no|nope|nah|negative)$/;
+  var YES_LOOSE = /^(yes|yeah|yep|yup|ya|yea|check|checked|good|great|solid|strong|plus|definitely)$/;
+  var NO_LOOSE = /^(no|nope|nah|negative|not|bad|poor|weak|minus)$/;
+  var SKIP = /^(is|was|a|an|the|on|for|his|her|looks|look|it|that)$/;
+
+  /** Which checklist applies to a roster position string. */
+  function positionKey(pos) {
+    var p = String(pos || '').toLowerCase().split(',')[0];
+    if (/goal/.test(p)) return 'G';
+    if (/face ?off|fogo|\bfo\b/.test(p)) return 'FO';
+    if (/long ?stick|\blsm\b/.test(p)) return 'LSM';
+    if (/ssdm|short ?stick ?d/.test(p)) return 'SSDM';
+    if (/defen|^d$/.test(p.trim())) return 'D';
+    if (/attack|^a$/.test(p.trim())) return 'A';
+    if (/mid|middie|^m$/.test(p.trim())) return 'M';
+    return '';
+  }
+
+  function labelKeys(label) {
+    var all = normalize(label).split(' ').filter(Boolean);
+    var w = all.filter(function (x) { return x.length > 2 && !/^(and|the|with|for|off)$/.test(x); });
+    // key word + how many of the label's words follow it ("ground balls" -> skip "balls")
+    return w.length ? [{ key: w[0], rest: all.slice(all.indexOf(w[0]) + 1).filter(function (x) { return !/^(and|&)$/.test(x); }) }] : [];
+  }
+
+  /**
+   * Finds yes/no checklist answers in a note.
+   *  - in order: "checklist yes yes no yes no", or any run of 3+ bare yes/no words
+   *  - by name:  "footwork yes", "approach no", "yes on footwork"
+   * labels: the player's checklist items in order. Returns { label: 'y'|'n' } or null.
+   */
+  function parseChecks(text, labels) {
+    if (!labels || !labels.length) return null;
+    var t = normalize(text).split(' ');
+    var out = {}, found = false;
+    // ordered run
+    var start = -1;
+    for (var i = 0; i < t.length; i++) if (/^(checklist|checks)$/.test(t[i]) || (t[i] === 'check' && t[i + 1] === 'list')) { start = i + (t[i] === 'check' ? 2 : 1); break; }
+    function runFrom(k) {
+      var seq = [];
+      while (k < t.length && (YES_STRICT.test(t[k]) || NO_STRICT.test(t[k]))) { seq.push(YES_STRICT.test(t[k]) ? 'y' : 'n'); k++; }
+      return seq;
+    }
+    var seq = start >= 0 ? runFrom(start) : [];
+    if (!seq.length) {
+      for (var j = 0; j < t.length; j++) {
+        var s2 = runFrom(j);
+        if (s2.length >= 3) { seq = s2; break; }
+        if (s2.length) j += s2.length - 1;
+      }
+    }
+    seq.slice(0, labels.length).forEach(function (v, k) { out[labels[k]] = v; found = true; });
+    // named answers
+    labels.forEach(function (label) {
+      labelKeys(label).forEach(function (lk) {
+        var key = lk.key;
+        for (var i = 0; i < t.length; i++) {
+          if (t[i] !== key && !(key.length >= 5 && t[i].length >= 4 && levenshtein(t[i], key) <= 1)) continue;
+          var k = i + 1, hops = 0;
+          lk.rest.forEach(function (w) { if (t[k] === w || (t[k] && w.length >= 4 && levenshtein(t[k], w) <= 1)) k++; });
+          while (k < t.length && SKIP.test(t[k]) && hops < 2) { k++; hops++; }
+          // "footwork not good" -> no
+          if (t[k] === 'not' && t[k + 1] && YES_LOOSE.test(t[k + 1])) { out[label] = 'n'; found = true; continue; }
+          // "…, yes on communication": that yes belongs to the next item
+          var forward = t[k] && t[k + 1] !== 'on';
+          if (forward && YES_LOOSE.test(t[k])) { out[label] = 'y'; found = true; continue; }
+          if (forward && NO_LOOSE.test(t[k])) { out[label] = 'n'; found = true; continue; }
+          if (t[i - 1] === 'on' && t[i - 2] && YES_STRICT.test(t[i - 2])) { out[label] = 'y'; found = true; }
+          else if (t[i - 1] === 'on' && t[i - 2] && NO_STRICT.test(t[i - 2])) { out[label] = 'n'; found = true; }
+        }
+      });
+    });
+    return found ? out : null;
+  }
+
+  /**
+   * Handedness from speech: L, R, L/r (mainly left, usable right), R/l (mainly right, usable left), L/R (two-handed).
+   */
+  function parseHand(text) {
+    var t = ' ' + normalize(text) + ' ';
+    if (/ (two|2) ?handed | both hands | ambidextrous | either hand | equally (good )?(with )?both /.test(t)) return 'L/R';
+    var USABLE = '(with )?(a |an )?(usable|decent|ok|okay|good|solid|serviceable|can use( his| her| the)?|can go( to)?|uses?( his| her| the)?|some|functional)';
+    var lr = new RegExp(' (lefty|left|left handed|mainly left|mostly left|primarily left) ' + USABLE + ' (right|righty|right hand) ');
+    var rl = new RegExp(' (righty|right|right handed|mainly right|mostly right|primarily right) ' + USABLE + ' (left|lefty|left hand) ');
+    if (lr.test(t)) return 'L/r';
+    if (rl.test(t)) return 'R/l';
+    var m = t.match(/ hand(edness|ed)? (is )?(left|right|lefty|righty|l|r) /);
+    if (m) return /^l/.test(m[3]) ? 'L' : 'R';
+    if (/ (lefty|left handed|left only|strictly left|only left|all lefty) /.test(t)) return 'L';
+    if (/ (righty|right handed|right only|strictly right|only right) /.test(t)) return 'R';
+    return null;
+  }
+
+  var api = { route: route, split: split, splitTranscript: splitTranscript, parseRoster: parseRoster, parseChecks: parseChecks, parseHand: parseHand, positionKey: positionKey, normalize: normalize, _levenshtein: levenshtein };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ScoutRouter = api;
+})(typeof window !== 'undefined' ? window : this);
+
+</script>
+<!-- Event book data (schedule + rosters). Kept in a separate local file; never part of a hosted copy. -->
+<script src="event-data.js" onerror="window.SCOUT_EVENT = window.SCOUT_EVENT || null"></script>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'scoutnotes.v1';
+  var R = window.ScoutRouter;
+  var EVENT_KEY = 'scoutnotes.event';
+  var E = window.SCOUT_EVENT || null;
+  if (!E) { try { E = JSON.parse(localStorage.getItem(EVENT_KEY)) || null; } catch (e) { E = null; } }
+  function parseEventFile(text) {
+    var t = String(text).trim().replace(/^\/\*[\s\S]*?\*\/\s*/, '').replace(/^window\.SCOUT_EVENT\s*=\s*/, '').replace(/;\s*$/, '');
+    var ev = JSON.parse(t);
+    if (!ev || !Array.isArray(ev.games) || !Array.isArray(ev.teams)) throw new Error('not an event file');
+    return ev;
+  }
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+  var toastTimer;
+  // in-page replacement for prompt()/confirm(): claude.ai's frame blocks the native ones
+  function ask(msg, def, cb) {
+    var box = $('dlg'), inp = $('dlgIn'), isConfirm = def === null;
+    $('dlgMsg').textContent = msg; inp.style.display = isConfirm ? 'none' : ''; inp.value = isConfirm ? '' : (def || '');
+    box.classList.add('show'); if (!isConfirm) setTimeout(function () { inp.focus(); inp.select(); }, 30);
+    function done(ok) { box.classList.remove('show'); $('dlgOk').onclick = $('dlgNo').onclick = inp.onkeydown = null; if (ok) cb(isConfirm ? true : inp.value); }
+    $('dlgOk').onclick = function () { done(true); }; $('dlgNo').onclick = function () { done(false); };
+    inp.onkeydown = function (e) { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+  }
+  function toast(msg) {
+    var el = $('toast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2400);
+  }
+
+  // ---------- checklists ----------
+  // DRAFT lists: generic things college coaches commonly evaluate. Replace with your staff's real five per position.
+  var POS_NAMES = { D: 'Defense', LSM: 'LSM', SSDM: 'SSDM', M: 'Midfield', A: 'Attack', G: 'Goalie', FO: 'Faceoff' };
+  var DEFAULT_CHECKLISTS = {
+    D: ['Footwork & hips', 'Approach', 'Takeaways', 'Ground balls', 'Communication'],
+    LSM: ['Ground balls', 'Takeaways', 'Transition', 'Wing play', 'Footwork'],
+    SSDM: ['Footwork', 'Slides', 'Ground balls', 'Transition', 'Communication'],
+    M: ['Dodging', 'Shooting on the run', 'Transition speed', 'Off hand', 'Two-way play'],
+    A: ['Dodging', 'Finishing', 'Feeding', 'Off hand', 'Off-ball movement'],
+    G: ['Tracking', 'Positioning', 'Outlets', 'Communication', 'Composure'],
+    FO: ['Clamp', 'Counters', 'Ground balls', 'Exits', 'Wing awareness']
+  };
+  var HANDS = [['L', 'Left only'], ['R', 'Right only'], ['L/r', 'Mainly left, usable right'], ['R/l', 'Mainly right, usable left'], ['L/R', 'Two-handed']];
+  function handName(h) { var x = HANDS.find(function (a) { return a[0] === h; }); return x ? x[1] : ''; }
+  function checklistKey(p) { return p.checkPos || R.positionKey(p.position); }
+  function checklistFor(p) { var k = checklistKey(p); return k ? (S.checklists[k] || []) : []; }
+
+  // ---------- state ----------
+  function blank() {
+    return { version: 2, teams: {}, players: [], games: [], currentGameId: null, notes: [], period: 'Q1',
+      lastPlayerId: null, lastTeamId: null, filter: null, view: 'game', lastImport: null,
+      checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)), checklistsEdited: false, scout: '' };
+  }
+  function migrate(old) {
+    if (!old) return blank();
+    if (old.version === 2) return old;
+    // v1: two team slots A/B and one game
+    var S2 = blank();
+    var idMap = {};
+    (old.teams || []).forEach(function (t) {
+      var id = 'm:' + (t.name || t.id) + ':' + uid();
+      idMap[t.id] = id;
+      S2.teams[id] = { id: id, name: t.name || ('Team ' + t.id), division: '', source: 'manual' };
+    });
+    var g = { id: uid(), date: '', time: '', field: '', label: (old.game && old.game.title) || 'Earlier game',
+      teamIds: (old.teams || []).map(function (t) { return idMap[t.id]; }), aliases: {} };
+    (old.teams || []).forEach(function (t) { g.aliases[idMap[t.id]] = t.aliases || ''; });
+    S2.games.push(g); S2.currentGameId = g.id;
+    S2.players = (old.players || []).map(function (p) { var q = Object.assign({}, p); q.teamId = idMap[p.teamId] || p.teamId; return q; });
+    S2.notes = (old.notes || []).map(function (n) { var q = Object.assign({}, n); q.gameId = g.id; return q; });
+    S2.period = old.period || 'Q1';
+    return S2;
+  }
+  var S;
+  try { S = migrate(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = blank(); }
+  if (!S.checklists) S.checklists = JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS));
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save in this browser'); } }
+
+  function game() { return S.games.find(function (g) { return g.id === S.currentGameId; }) || null; }
+  function team(id) { return S.teams[id] || { id: id, name: '?' }; }
+  function player(id) { return S.players.find(function (p) { return p.id === id; }); }
+  function gameById(id) { return S.games.find(function (g) { return g.id === id; }); }
+  function slotClass(teamId) { var g = game(); if (!g) return ''; return g.teamIds[0] === teamId ? 'team-A' : g.teamIds[1] === teamId ? 'team-B' : ''; }
+  function shortTeam(name) { return String(name || '').replace(/\s*\((US|[A-Z]{2}(-[A-Z]{2})?|CN)\)\s*/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function playerLabel(p, opts) {
+    if (!p) return '?';
+    opts = opts || {};
+    var nm = [p.first, p.last].filter(Boolean).join(' ');
+    return (opts.noTeam ? '' : shortTeam(team(p.teamId).name) + ' ') + '#' + (p.number == null || p.number === '' ? '?' : p.number) + (nm ? ' ' + nm : '');
+  }
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function dayName(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00'); return DAYS[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate(); }
+  function gameLabel(g, long) {
+    if (!g) return '';
+    var a = shortTeam(team(g.teamIds[0]).name), b = shortTeam(team(g.teamIds[1]).name);
+    var when = [g.date ? dayName(g.date) : '', g.time, g.field ? 'F' + g.field : ''].filter(Boolean).join(' ');
+    var pl = g.eventKey ? planFor(+g.eventKey.slice(3)) : null;
+    return (when ? when + ' · ' : (g.label && !long ? g.label + ' · ' : '')) + (pl ? pl.half + ' · ' : '') + a + ' vs ' + b;
+  }
+
+  // ---------- teams & players ----------
+  function findOrCreate(teamId, number) {
+    var p = S.players.find(function (x) { return x.teamId === teamId && x.number !== '' && x.number != null && Number(x.number) === Number(number); });
+    if (p) return p;
+    p = { id: uid(), teamId: teamId, number: number, first: '', last: '', position: '', grad: '', school: '', committed: false,
+      rating: null, follow: false, added: 'voice' };
+    S.players.push(p);
+    return p;
+  }
+  // page of the team's roster in the original event-book PDF (the number the PDF viewer shows)
+  function bookPage(name, division) {
+    var et = E && E.teams.find(function (t) { return t.name === name && (division == null || String(t.division) === String(division)); });
+    return et && et.page ? et.page : null;
+  }
+  function teamPage(tid) { var t = S.teams[tid]; return t ? bookPage(t.name, t.division) : null; }
+  function pg(n) { return n ? ' <span class="pg">p.' + n + '</span>' : ''; }
+  function eventTeamId(t) { return 'e:' + t.division + ':' + t.name; }
+  function ensureEventTeam(name, division) {
+    var et = E && E.teams.find(function (t) { return t.name === name && String(t.division) === String(division); });
+    var id = et ? eventTeamId(et) : 'e:' + division + ':' + name;
+    if (!S.teams[id]) S.teams[id] = { id: id, name: name, division: division, source: 'event' };
+    if (et && !S.teams[id].loaded) {
+      et.players.forEach(function (r) {
+        var p = null;
+        if (r.number !== '' && r.number != null) p = S.players.find(function (x) { return x.teamId === id && Number(x.number) === Number(r.number) && (!x.last || x.last.toLowerCase() === String(r.last).toLowerCase()); });
+        if (!p) p = S.players.find(function (x) { return x.teamId === id && x.last && x.last.toLowerCase() === String(r.last).toLowerCase() && x.first.toLowerCase() === String(r.first).toLowerCase(); });
+        if (!p) { p = { id: uid(), teamId: id, rating: null, follow: false }; S.players.push(p); }
+        p.number = r.number === '' ? null : r.number; p.first = r.first || ''; p.last = r.last || '';
+        p.position = r.position || ''; p.grad = r.grad || ''; p.school = r.school || ''; p.committed = !!r.committed; p.added = 'roster';
+      });
+      S.teams[id].loaded = true;
+    }
+    return id;
+  }
+  // Words a person would say for a team: colors and the distinctive part of the name.
+  var COLORS = ['black', 'white', 'green', 'blue', 'red', 'gold', 'navy', 'army', 'orange', 'gray', 'grey', 'maroon', 'purple', 'silver', 'yellow', 'teal', 'carolina'];
+  var GENERIC = { lacrosse: 1, lax: 1, club: 1, team: 1, the: 1, elite: 1, national: 1, nationals: 1, select: 1, foundation: 1, us: 1, of: 1 };
+  function suggestAliases(name, otherName) {
+    function words(n) { return shortTeam(n).toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(function (w) { return w && !/^(19|20)\d\d$/.test(w); }); }
+    var w = words(name), o = words(otherName || '');
+    var out = [];
+    var color = w.filter(function (x) { return COLORS.indexOf(x) >= 0; });
+    var core = w.filter(function (x) { return COLORS.indexOf(x) < 0 && !/^\d{2}$/.test(x) || /^91$/.test(x); });
+    if (core.length) out.push(core.slice(0, 2).join(' '));                 // "team 91", "true national"
+    if (core[0] && !GENERIC[core[0]] && core[0].length > 2) out.push(core[0]); // "true", "riot"
+    if (/team 91/.test(w.join(' '))) out.push('91');
+    color.forEach(function (c) { out.push(c); });
+    // drop anything the other team would also answer to
+    var oj = o.join(' ');
+    out = out.filter(function (a, i) { return a && out.indexOf(a) === i && (' ' + oj + ' ').indexOf(' ' + a + ' ') < 0; });
+    return out.join(', ');
+  }
+  function routerState() {
+    var g = game();
+    if (!g) return { teams: [], players: [], lastPlayerId: null, lastTeamId: null };
+    var ids = g.teamIds;
+    return {
+      teams: ids.map(function (id) { return { id: id, name: team(id).name, aliases: g.aliases[id] || '' }; }),
+      players: S.players.filter(function (p) { return ids.indexOf(p.teamId) >= 0; }),
+      lastPlayerId: S.lastPlayerId, lastTeamId: S.lastTeamId
+    };
+  }
+  function hasRoster(teamId) { return S.players.some(function (x) { return x.teamId === teamId && x.added === 'roster'; }); }
+
+  // ---------- games ----------
+  function selectGame(id) {
+    if (S.currentGameId !== id) { S.lastPlayerId = null; S.lastTeamId = null; S.period = 'Q1'; S.filter = null; }
+    S.currentGameId = id; S.view = 'game';
+    save(); render();
+  }
+  function startEventGame(i) {
+    var eg = E.games[i];
+    var key = 'eg:' + i;
+    var existing = S.games.find(function (g) { return g.eventKey === key; });
+    if (existing) { selectGame(existing.id); toast('Back to ' + gameLabel(existing)); return; }
+    var a = ensureEventTeam(eg.team1, eg.division), b = ensureEventTeam(eg.team2, eg.division);
+    var g = { id: uid(), eventKey: key, date: eg.date, time: eg.time, field: eg.field, venue: eg.venue, division: eg.division,
+      teamIds: [a, b], aliases: {} };
+    g.aliases[a] = suggestAliases(eg.team1, eg.team2);
+    g.aliases[b] = suggestAliases(eg.team2, eg.team1);
+    S.games.push(g);
+    $('picker').open = false;
+    selectGame(g.id);
+    toast('Game ready. Add the jersey colors under each team.');
+  }
+  function startCustomGame() {
+    var nA = $('cA').value.trim(), nB = $('cB').value.trim();
+    if (!nA || !nB) { $('customMsg').textContent = 'Name both teams.'; return; }
+    var ids = [nA, nB].map(function (n) {
+      var found = Object.keys(S.teams).find(function (k) { return S.teams[k].name.toLowerCase() === n.toLowerCase(); });
+      if (found) return found;
+      var id = 'm:' + n + ':' + uid(); S.teams[id] = { id: id, name: n, division: '', source: 'manual' }; return id;
+    });
+    [['cARoster', ids[0]], ['cBRoster', ids[1]]].forEach(function (pair) {
+      R.parseRoster($(pair[0]).value).forEach(function (r) {
+        if (r.number == null) return;
+        var p = findOrCreate(pair[1], r.number);
+        if (r.first) p.first = r.first; if (r.last) p.last = r.last; if (r.position) p.position = r.position; if (r.grad) p.grad = r.grad;
+        p.added = 'roster';
+      });
+    });
+    var g = { id: uid(), date: '', time: '', field: '', label: 'Custom', teamIds: ids, aliases: {} };
+    g.aliases[ids[0]] = $('cAAlias').value.trim() || suggestAliases(nA, nB);
+    g.aliases[ids[1]] = $('cBAlias').value.trim() || suggestAliases(nB, nA);
+    S.games.push(g);
+    ['cA', 'cB', 'cAAlias', 'cBAlias', 'cARoster', 'cBRoster'].forEach(function (k) { $(k).value = ''; });
+    $('picker').open = false; $('customMsg').textContent = '';
+    selectGame(g.id);
+  }
+
+  // ---------- event picker ----------
+  var pick = { date: '', division: '', q: '', mine: null };
+  function planFor(i) { if (!E || !E.plan) return null; return E.plan.items.find(function (x) { return x.game === i; }) || null; }
+  function renderPicker() {
+    var box = $('eventPicker');
+    var loader = '<label class="filebtn">' + (E ? 'Replace event file' : 'Load event file (from Files / AirDrop)') +
+      '<input type="file" accept=".json,.js,application/json,text/javascript,text/plain" id="eventFile" hidden></label>';
+    if (!E) {
+      box.innerHTML = '<p class="help">No event book on this device yet. Load the event file you were sent (e.g. <code>IMLCA-2026-event.json</code>). It stays on this phone only.</p>' + loader;
+      bindEventFile();
+      return;
+    }
+    var dates = E.games.map(function (g) { return g.date; }).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    var divs = E.games.map(function (g) { return String(g.division); }).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort();
+    if (!pick.date) {
+      var today = new Date(); var iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+      pick.date = dates.indexOf(iso) >= 0 ? iso : dates[0];
+    }
+    var q = pick.q.trim().toLowerCase();
+    if (pick.mine === null) pick.mine = !!(E.plan && E.plan.items.length);
+    var list = E.games.map(function (g, i) { return { g: g, i: i }; }).filter(function (x) {
+      if (pick.mine) return !!planFor(x.i) && (!q || (x.g.team1 + ' ' + x.g.team2).toLowerCase().indexOf(q) >= 0);
+      if (pick.date && x.g.date !== pick.date) return false;
+      if (pick.division && String(x.g.division) !== pick.division) return false;
+      if (q && (x.g.team1 + ' ' + x.g.team2).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    if (pick.mine) list.sort(function (a, b) { return (a.g.date + to24(a.g.time)).localeCompare(b.g.date + to24(b.g.time)) || planFor(a.i).half.localeCompare(planFor(b.i).half); });
+    var started = {}; S.games.forEach(function (g) { if (g.eventKey) started[g.eventKey] = true; });
+    var html = '<div class="filters">' +
+      (E.plan ? '<span class="seg"><button data-mine="1" class="' + (pick.mine ? 'on' : '') + '">My plan (' + E.plan.items.length + ')</button><button data-mine="0" class="' + (pick.mine ? '' : 'on') + '">All games</button></span>' : '') +
+      '<select id="pkDate">' + dates.map(function (d) { return '<option value="' + d + '"' + (d === pick.date ? ' selected' : '') + '>' + dayName(d) + '</option>'; }).join('') + '<option value=""' + (pick.date ? '' : ' selected') + '>Both days</option></select>' +
+      '<select id="pkDiv"><option value="">All divisions</option>' + divs.map(function (d) { return '<option value="' + d + '"' + (d === pick.division ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
+      '<input id="pkQ" placeholder="Search a team, e.g. 91 NJ" value="' + esc(pick.q) + '">' +
+      '</div>';
+    html += '<div class="games-list">' + (list.length ? list.map(function (x) {
+      var g = x.g;
+      return '<button class="gbtn' + (started['eg:' + x.i] ? ' mine' : '') + '" data-eg="' + x.i + '">' +
+        '<span><span class="t">' + esc(g.time) + '</span><br><span class="f">' + (pick.date ? '' : esc(dayName(g.date)) + ' ') + 'F' + esc(g.field) + ' · ' + esc(g.division) + '</span></span>' +
+        '<span>' + (planFor(x.i) ? '<span class="f"><b>' + esc(planFor(x.i).half) + '</b></span><br>' : '') + esc(shortTeam(g.team1)) + pg(bookPage(g.team1, g.division)) + '<br><span class="f">vs</span> ' + esc(shortTeam(g.team2)) + pg(bookPage(g.team2, g.division)) + (started['eg:' + x.i] ? ' <span class="f">· started</span>' : '') + '</span></button>';
+    }).join('') : '<div class="empty">No games match.</div>') + '</div>';
+    html += '<p class="help">' + loader + '</p><p class="help">' + esc(E.name) + ' · ' + esc(E.location || '') + ' · ' + E.games.length + ' games, ' + E.teams.length + ' team rosters from the event book.' +
+      (E.venues ? ' ' + esc(E.venues) : '') + '</p>';
+    box.innerHTML = html;
+    bindEventFile();
+    $('pkDate').onchange = function () { pick.date = this.value; pick.mine = false; renderPicker(); };
+    box.querySelectorAll('[data-mine]').forEach(function (b) { b.onclick = function () { pick.mine = b.getAttribute('data-mine') === '1'; renderPicker(); }; });
+    $('pkDiv').onchange = function () { pick.division = this.value; renderPicker(); };
+    $('pkQ').oninput = function () { pick.q = this.value; var pos = this.selectionStart; renderPicker(); var el = $('pkQ'); el.focus(); el.setSelectionRange(pos, pos); };
+  }
+  function bindEventFile() {
+    var f = $('eventFile'); if (!f) return;
+    f.onchange = function () {
+      var file = f.files[0]; if (!file) return;
+      var r = new FileReader();
+      r.onload = function () {
+        try {
+          var ev = parseEventFile(r.result);
+          localStorage.setItem(EVENT_KEY, JSON.stringify(ev));
+          E = ev; pick = { date: '', division: '', q: '', mine: null };
+          toast('Loaded ' + ev.name + ': ' + ev.games.length + ' games, ' + ev.teams.length + ' teams');
+          render(); renderPicker();
+        } catch (err) { toast('That file isn’t a Scout Notes event file'); }
+      };
+      r.readAsText(file);
+    };
+  }
+  $('pickGameBtn').onclick = function () { $('picker').open = true; renderPicker(); $('picker').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('picker').addEventListener('toggle', function () { if ($('picker').open) renderPicker(); });
+  $('customCreate').onclick = startCustomGame;
+
+  // ---------- routing ----------
+  function handleUtterance(text, source) {
+    if (!game()) { toast('Pick a game first'); $('picker').open = true; renderPicker(); return; }
+    R.split(text, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), source); });
+    save(); render();
+  }
+  function gameNotes(gid) { return S.notes.filter(function (n) { return n.gameId === gid; }); }
+  function applyPlan(plan, source) {
+    if (!plan) return;
+    var g = game();
+    if (plan.command) {
+      var c = plan.command, mine = gameNotes(g.id);
+      if (c.type === 'undo') {
+        var gone = mine[mine.length - 1];
+        if (gone) { S.notes.splice(S.notes.indexOf(gone), 1); prune(); }
+        toast(gone ? 'Removed: “' + gone.text.slice(0, 40) + '”' : 'Nothing to undo');
+        var prev = gameNotes(g.id).slice(-1)[0];
+        S.lastPlayerId = prev && prev.playerIds[0] || null;
+      } else if (c.type === 'star') {
+        var last = mine[mine.length - 1];
+        if (last) { last.starred = true; last.playerIds.forEach(function (id) { var p = player(id); if (p) p.follow = true; }); toast('Starred the last note'); }
+      } else if (c.type === 'period') { S.period = c.value; toast('Period: ' + c.value); }
+      return;
+    }
+    var ids = plan.playerIds.slice(), suggest = null;
+    plan.newPlayers.forEach(function (np) {
+      var existed = S.players.some(function (x) { return x.teamId === np.teamId && Number(x.number) === Number(np.number); });
+      var p = findOrCreate(np.teamId, np.number);
+      if (ids.indexOf(p.id) < 0) ids.push(p.id);
+      if (!existed && hasRoster(np.teamId) && !suggest) {
+        var other = S.players.find(function (x) { return g.teamIds.indexOf(x.teamId) >= 0 && x.teamId !== np.teamId && Number(x.number) === Number(np.number); });
+        suggest = { from: p.id, to: other ? other.id : null };
+      }
+    });
+    var primary = plan.primary === 'new:0' && plan.newPlayers[0] ? findOrCreate(plan.newPlayers[0].teamId, plan.newPlayers[0].number).id : plan.primary;
+    if (primary && ids.indexOf(primary) > 0) { ids.splice(ids.indexOf(primary), 1); ids.unshift(primary); }
+    var note = {
+      id: uid(), gameId: g.id, ts: new Date().toISOString(), period: S.period, text: plan.text, playerIds: ids,
+      ambiguous: ids.length ? null : plan.ambiguous, by: plan.matchedBy, confidence: suggest ? 'low' : plan.confidence, suggest: suggest,
+      tags: plan.tags, tone: plan.tone, rating: plan.rating, starred: false, source: source, scout: S.scout || ''
+    };
+    S.notes.push(note);
+    // checklist answers ("checklist yes yes no…", "footwork yes") go to the first player named
+    var target = ids.length ? player(ids[0]) : null;
+    var hand = target ? R.parseHand(plan.text) : null;
+    if (hand) { target.hand = hand; note.hand = hand; }
+    if (target && !checklistKey(target)) {
+      // position said out loud: "green 4, defense, checklist yes yes no…"
+      var pm = plan.text.toLowerCase().match(/\b(defense|defenseman|defender|d[- ]?man|close d|attack|attackman|middie|midfield|midfielder|goalie|goal ?keeper|lsm|long pole|long stick|fogo|face ?off|ssdm)\b/);
+      if (pm) target.checkPos = R.positionKey(pm[1].replace(/d[- ]?man|close d/, 'defense').replace(/long pole/, 'lsm')) || null;
+    }
+    if (target) {
+      var labels = checklistFor(target);
+      if (!labels.length && /\b(yes|no|checklist|check list)\b/i.test(plan.text)) {
+        var guess = R.parseChecks(plan.text, ['1', '2', '3', '4', '5']);
+        if (guess) { target.pendingChecks = plan.text; note.checkPending = true; }
+      }
+      var ans = labels.length ? R.parseChecks(plan.text, labels) : null;
+      if (ans) { target.checks = Object.assign(target.checks || {}, ans); note.checks = ans; }
+    }
+    if (ids.length) {
+      S.lastPlayerId = ids[0];
+      var p0 = player(ids[0]); if (p0) S.lastTeamId = p0.teamId;
+      if (plan.rating && p0) p0.rating = plan.rating;
+    } else if (plan.teamId) S.lastTeamId = plan.teamId;
+  }
+  function reassign(noteId, value) {
+    var n = S.notes.find(function (x) { return x.id === noteId; }); if (!n) return;
+    var g = gameById(n.gameId) || game();
+    if (value === '') n.playerIds = [];
+    else if (value.indexOf('new:') === 0) {
+      var teamId = value.slice(4);
+      render();
+      return ask('Jersey number for the new ' + shortTeam(team(teamId).name) + ' player?', '', function (num) {
+        if (!/^\d{1,3}$/.test(num.trim())) return toast('Not a jersey number');
+        reassign(noteId, findOrCreate(teamId, parseInt(num, 10)).id);
+      });
+    } else n.playerIds = [value];
+    n.ambiguous = null; n.suggest = null; n.by = 'fixed by hand'; n.confidence = 'high';
+    var mine = gameNotes(n.gameId);
+    if (g && g.id === S.currentGameId && n === mine[mine.length - 1] && n.playerIds[0]) { S.lastPlayerId = n.playerIds[0]; S.lastTeamId = player(n.playerIds[0]).teamId; }
+    prune(); save(); render();
+  }
+  // Drop players that only existed because of a misheard / mis-said number and now have no notes.
+  function prune() {
+    S.players = S.players.filter(function (p) {
+      if (p.added !== 'voice' || p.first || p.last || p.follow || p.rating) return true;
+      return S.notes.some(function (n) { return n.playerIds.indexOf(p.id) >= 0; });
+    });
+    if (S.filter && !player(S.filter)) S.filter = null;
+    if (S.lastPlayerId && !player(S.lastPlayerId)) S.lastPlayerId = null;
+  }
+
+  // ---------- transcript import ----------
+  $('importBtn').onclick = function () {
+    if (!game()) { toast('Pick the game this transcript belongs to first'); $('picker').open = true; renderPicker(); return; }
+    var pieces = R.splitTranscript($('importText').value, routerState());
+    if (!pieces.length) { toast('Paste a transcript first'); return; }
+    var before = S.notes.length, beforePlayers = S.players.map(function (p) { return p.id; });
+    var ctx = { lastPlayerId: S.lastPlayerId, lastTeamId: S.lastTeamId, period: S.period };
+    S.lastPlayerId = null; S.lastTeamId = null; S.period = '';
+    var importId = uid();
+    pieces.forEach(function (u) { R.split(u, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), 'import'); }); });
+    var added = S.notes.slice(before);
+    added.forEach(function (n) { n.importId = importId; });
+    if (!S.period) S.period = ctx.period;
+    S.lastImport = { id: importId, players: beforePlayers, ctx: ctx };
+    var needs = added.filter(function (n) { return !n.playerIds.length || n.suggest; }).length;
+    $('importMsg').textContent = 'Imported ' + added.length + ' notes into ' + gameLabel(game()) + (needs ? '; ' + needs + ' need a player (yellow).' : '.');
+    $('importText').value = '';
+    save(); render();
+  };
+  $('undoImport').onclick = function () {
+    var li = S.lastImport; if (!li) return;
+    S.notes = S.notes.filter(function (n) { return n.importId !== li.id; });
+    S.players = S.players.filter(function (p) { return li.players.indexOf(p.id) >= 0 || p.first || p.last; });
+    S.lastPlayerId = li.ctx.lastPlayerId; S.lastTeamId = li.ctx.lastTeamId; S.period = li.ctx.period;
+    S.lastImport = null; prune();
+    $('importMsg').textContent = 'Import undone.';
+    save(); render();
+  };
+
+  // ---------- speech ----------
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null, listening = false, wakeLock = null;
+  var mobile = /iPhone|iPad|Android/i.test(navigator.userAgent);
+  var framed = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+  if (framed) {
+    $('support').innerHTML = '<div class="warn">Live mic is blocked inside claude.ai. Use your keyboard’s dictation in the note box: ' +
+      (mobile ? 'tap 🎤 on the keyboard' : 'press Fn (🌐) twice on a Mac') + ', say the note, then send.</div>';
+    SR = null;
+  } else if (!SR) {
+    $('support').innerHTML = mobile
+      ? '<div class="warn">Live listening isn’t available here. Use the keyboard’s dictation mic: tap the note box, tap 🎤 on the keyboard, say the note, tap send.</div>'
+      : '<div class="warn">This browser has no built-in speech recognition. Use <b>Google Chrome</b>. Typing and transcript import work everywhere.</div>';
+  }
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {});
+  function startRec() {
+    if (!SR) { toast('No live speech recognition here; type or import instead'); return; }
+    if (!game()) { toast('Pick a game first'); $('picker').open = true; renderPicker(); return; }
+    rec = new SR();
+    rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onresult = function (ev) {
+      var interim = '';
+      for (var i = ev.resultIndex; i < ev.results.length; i++) {
+        var r = ev.results[i];
+        if (r.isFinal) handleUtterance(r[0].transcript, 'voice'); else interim += r[0].transcript;
+      }
+      $('live').innerHTML = interim ? '<span class="interim">' + esc(interim) + '</span>' : '<span class="hint">Listening…</span>';
+    };
+    rec.onerror = function (e) {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { listening = false; setMic(); toast('Microphone blocked: allow it in the address bar'); }
+      else if (e.error === 'network') toast('Speech service unreachable (needs internet). Typing still works.');
+    };
+    rec.onend = function () { if (listening) { try { rec.start(); } catch (e) { setTimeout(function () { if (listening) startRec(); }, 300); } } };
+    try { rec.start(); } catch (e) {}
+    listening = true; setMic();
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { wakeLock = l; }).catch(function () {});
+  }
+  function stopRec() {
+    listening = false; setMic();
+    if (rec) { try { rec.stop(); } catch (e) {} }
+    if (wakeLock) { wakeLock.release().catch(function () {}); wakeLock = null; }
+    $('live').innerHTML = '<span class="hint">Paused.</span>';
+  }
+  function setMic() { var b = $('micBtn'); b.classList.toggle('on', listening); b.textContent = listening ? 'Stop' : 'Start'; b.setAttribute('aria-pressed', listening ? 'true' : 'false'); }
+  $('micBtn').onclick = function () { listening ? stopRec() : startRec(); };
+  document.addEventListener('keydown', function (e) {
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (e.code === 'Space' && tag !== 'input' && tag !== 'textarea' && tag !== 'select' && tag !== 'button') { e.preventDefault(); $('micBtn').click(); }
+  });
+  $('typedForm').onsubmit = function (e) { e.preventDefault(); var v = $('typed').value.trim(); if (!v) return; handleUtterance(v, 'typed'); $('typed').value = ''; };
+
+  // ---------- render ----------
+  var PERIODS = ['Warmups', 'Q1', 'Q2', 'Half', 'Q3', 'Q4', 'OT'];
+  function renderPeriods() {
+    var list = PERIODS.indexOf(S.period) < 0 && S.period ? PERIODS.concat([S.period]) : PERIODS;
+    $('periodBtns').innerHTML = list.map(function (p) { return '<button data-period="' + esc(p) + '" class="' + (p === S.period ? 'on' : '') + '">' + esc(p) + '</button>'; }).join('');
+  }
+  $('periodBtns').onclick = function (e) { var p = e.target.getAttribute('data-period'); if (p) { S.period = p; save(); render(); } };
+
+  function renderGameSel() {
+    var gs = S.games.slice().sort(function (a, b) { return ((a.date || '9') + to24(a.time)).localeCompare((b.date || '9') + to24(b.time)); });
+    $('gameSel').innerHTML = (gs.length ? '' : '<option value="">No game yet: tap “Pick a game”</option>') +
+      gs.map(function (g) { var n = gameNotes(g.id).length; return '<option value="' + g.id + '"' + (g.id === S.currentGameId ? ' selected' : '') + '>' + esc(gameLabel(g)) + (n ? ' (' + n + ')' : '') + '</option>'; }).join('');
+    $('eventLabel').textContent = E ? E.name : '';
+  }
+  function to24(t) { var m = String(t || '').match(/(\d+):(\d+)\s*(AM|PM)?/i); if (!m) return '99:99'; var h = +m[1] % 12 + (/pm/i.test(m[3] || '') ? 12 : 0); return String(h).padStart(2, '0') + ':' + m[2]; }
+  $('gameSel').onchange = function () { if (this.value) selectGame(this.value); };
+
+  function playerOptions(n) {
+    var g = gameById(n.gameId) || game(); if (!g) return '';
+    var html = '<option value="">— needs a player —</option>';
+    g.teamIds.forEach(function (tid) {
+      html += '<optgroup label="' + esc(shortTeam(team(tid).name)) + '">';
+      S.players.filter(function (p) { return p.teamId === tid; }).sort(byNumber).forEach(function (p) {
+        html += '<option value="' + p.id + '"' + (p.id === n.playerIds[0] ? ' selected' : '') + '>' + esc(playerLabel(p, { noTeam: true })) + '</option>';
+      });
+      html += '<option value="new:' + tid + '">+ new number…</option></optgroup>';
+    });
+    return html;
+  }
+  function byNumber(a, b) { return (a.number == null ? 999 : +a.number) - (b.number == null ? 999 : +b.number); }
+  function time(ts) { return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+
+  function renderFeed() {
+    var g = game();
+    var notes = S.notes.slice().reverse();
+    var fp = S.filter && player(S.filter);
+    if (fp) notes = notes.filter(function (n) { return n.playerIds.indexOf(fp.id) >= 0; });
+    else if (S.view !== 'all') notes = notes.filter(function (n) { return g && n.gameId === g.id; });
+    document.querySelectorAll('[data-view]').forEach(function (b) { b.classList.toggle('on', !fp && b.getAttribute('data-view') === (S.view || 'game')); });
+    $('feedTitle').textContent = fp ? playerLabel(fp) + ' · all games' : (S.view === 'all' ? 'All notes (' + S.notes.length + ')' : 'Notes (' + notes.length + ')');
+    $('clearFilter').hidden = !fp;
+    var g0 = game(), onBoard = fp && g0 && g0.teamIds.indexOf(fp.teamId) >= 0;
+    var card = fp && !onBoard ? playerCard(fp) : '';
+    if (!notes.length) { $('feed').innerHTML = card + '<div class="empty">' + (fp ? 'No notes for this player yet.' : g ? 'Nothing yet. Talk, type, or import a transcript.' : 'Pick a game to start.') + '</div>'; return; }
+    var showGame = fp || S.view === 'all';
+    $('feed').innerHTML = card + notes.map(function (n) {
+      var needs = !n.playerIds.length || !!n.suggest;
+      var chips = n.playerIds.map(function (id) {
+        var p = player(id); if (!p) return '';
+        return '<button class="chip ' + slotClass(p.teamId) + '" data-pick="' + p.id + '">' + esc(playerLabel(p)) + '</button>';
+      }).join('');
+      if (!n.playerIds.length && n.ambiguous) {
+        chips = '<span class="conf low">Which one?</span>' + n.ambiguous.map(function (id) {
+          var p = player(id); return p ? '<button class="chip ' + slotClass(p.teamId) + '" data-fix="' + n.id + '" data-to="' + p.id + '">' + esc(playerLabel(p)) + '</button>' : '';
+        }).join('');
+      } else if (n.suggest && player(n.suggest.from)) {
+        var pf = player(n.suggest.from), pt = n.suggest.to && player(n.suggest.to);
+        chips = '<span class="conf low">#' + esc(pf.number) + ' isn’t on the ' + esc(shortTeam(team(pf.teamId).name)) + ' roster.</span>' +
+          (pt ? '<button class="chip ' + slotClass(pt.teamId) + '" data-fix="' + n.id + '" data-to="' + pt.id + '">Move to ' + esc(playerLabel(pt)) + '</button>' : '') +
+          '<button class="chip ' + slotClass(pf.teamId) + '" data-keep="' + n.id + '">Keep as new #' + esc(pf.number) + '</button>';
+      } else if (!n.playerIds.length) chips = '<span class="conf low">No player heard. Pick one:</span>';
+      var tags = (n.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
+      var tone = n.tone === 'plus' ? '<span class="tone-plus" title="sounds positive">+</span>' : n.tone === 'minus' ? '<span class="tone-minus" title="sounds negative">−</span>' : '';
+      var ng = gameById(n.gameId);
+      return '<div class="note' + (needs ? ' needs' : '') + (n.starred ? ' starred' : '') + '">' +
+        '<div class="meta">' + esc(n.period || '–') + '<br>' + (n.source === 'import' ? 'import' : time(n.ts)) + '</div>' +
+        '<div>' + (showGame && ng ? '<div class="gm">' + esc(gameLabel(ng)) + '</div>' : '') +
+        '<div class="text">' + (n.scout ? '<span class="sc">' + esc(n.scout) + '</span>' : '') + tone + ' ' + esc(n.text) + (n.rating ? ' <span class="stars">' + '★'.repeat(n.rating) + '</span>' : '') + '</div>' +
+        '<div class="row">' + chips + tags + '</div>' +
+        '<div class="row" style="margin-top:6px"><span class="conf ' + (n.confidence === 'low' ? 'low' : '') + '">' + esc(n.by || '') + '</span>' +
+          '<span class="actions"><select class="reassign" data-reassign="' + n.id + '" title="Move this note to another player">' + playerOptions(n) + '</select>' +
+            '<button data-star="' + n.id + '" title="Star">' + (n.starred ? '★' : '☆') + '</button>' +
+            '<button data-edit="' + n.id + '" title="Edit text">Edit</button>' +
+            '<button data-del="' + n.id + '" title="Delete">✕</button></span></div></div></div>';
+    }).join('');
+  }
+
+  function playerCard(p) {
+    var key = checklistKey(p), labels = checklistFor(p), ch = p.checks || {};
+    var nm = [p.first, p.last].filter(Boolean).join(' ') || 'Name unknown';
+    var html = '<div class="card"><div class="hd"><span class="big">#' + esc(p.number == null ? '?' : p.number) + '</span><b>' + esc(nm) + '</b>' +
+      (p.committed ? '<span class="committed">C</span>' : '') + '<span class="help">' + esc(shortTeam(team(p.teamId).name)) + pg(teamPage(p.teamId)) + '</span></div>' +
+      '<div class="help">' + esc([p.position, p.grad && 'Class of ' + p.grad, p.school].filter(Boolean).join(' · ')) + '</div>' +
+      '<div class="row" style="margin-top:6px"><label style="margin:0">Checklist</label><select data-pos="' + p.id + '">' +
+      '<option value="">— position —</option>' + Object.keys(POS_NAMES).map(function (k) { return '<option value="' + k + '"' + (k === key ? ' selected' : '') + '>' + POS_NAMES[k] + '</option>'; }).join('') + '</select>' +
+      '<span class="rate">' + [1, 2, 3, 4, 5].map(function (r) { return '<button data-rate="' + p.id + '" data-val="' + r + '" title="Rating ' + r + '">' + (p.rating >= r ? '★' : '☆') + '</button>'; }).join('') + '</span>' +
+      '<button data-follow="' + p.id + '" style="font-size:12px">' + (p.follow ? '★ Following' : '☆ Follow up') + '</button></div>' +
+      '<div class="hands"><span class="help">Hand</span>' + HANDS.map(function (h) {
+        return '<button class="' + (p.hand === h[0] ? 'on' : '') + '" data-hand="' + p.id + '" data-val="' + h[0] + '" title="' + h[1] + '">' + h[0] + '</button>';
+      }).join('') + (p.hand ? '<span class="help">' + esc(handName(p.hand)) + '</span>' : '') + '</div>';
+    if (labels.length) {
+      html += '<div class="checks">' + labels.map(function (l) {
+        var v = ch[l];
+        return '<div class="chk"><span>' + esc(l) + '</span>' +
+          '<button class="y' + (v === 'y' ? ' on' : '') + '" data-chk="' + p.id + '" data-label="' + esc(l) + '" data-val="y">Yes</button>' +
+          '<button class="n' + (v === 'n' ? ' on' : '') + '" data-chk="' + p.id + '" data-label="' + esc(l) + '" data-val="n">No</button></div>';
+      }).join('') + '</div><div class="help" style="margin-top:4px">Say it: “checklist yes yes no yes no” (in this order) or “' + esc(labels[0].split(' ')[0].toLowerCase()) + ' yes”.</div>';
+    } else html += '<div class="help" style="margin-top:6px">Pick a position to show the checklist.' + (p.pendingChecks ? ' Answers you said earlier will be applied.' : '') + '</div>';
+    return html + '</div>';
+  }
+  function miniChecks(p) {
+    var labels = checklistFor(p), ch = p.checks || {};
+    if (!labels.length || !Object.keys(ch).length) return '';
+    return '<span class="mini" title="' + esc(labels.map(function (l) { return l + ': ' + (ch[l] === 'y' ? 'yes' : ch[l] === 'n' ? 'no' : '—'); }).join('\n')) + '">' +
+      labels.map(function (l) { return ch[l] === 'y' ? '<span class="y">✓</span>' : ch[l] === 'n' ? '<span class="n">✗</span>' : '<span class="u">·</span>'; }).join('') + '</span>';
+  }
+  function stats(p, gid) {
+    var all = S.notes.filter(function (n) { return n.playerIds.indexOf(p.id) >= 0; });
+    var here = gid ? all.filter(function (n) { return n.gameId === gid; }) : all;
+    return { all: all, here: here, plus: all.filter(function (n) { return n.tone === 'plus'; }).length,
+      minus: all.filter(function (n) { return n.tone === 'minus'; }).length, tags: topTags(all),
+      games: all.map(function (n) { return n.gameId; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).length };
+  }
+  function topTags(ns) {
+    var c = {}; ns.forEach(function (n) { (n.tags || []).forEach(function (t) { c[t] = (c[t] || 0) + 1; }); });
+    return Object.keys(c).sort(function (a, b) { return c[b] - c[a]; });
+  }
+  var showAll = {};
+  function renderPlayers() {
+    var g = game();
+    if (!g) { $('players').innerHTML = '<div class="empty">Pick a game: both rosters appear here.</div>'; return; }
+    var html = '';
+    var inbox = gameNotes(g.id).filter(function (n) { return !n.playerIds.length || n.suggest; }).length;
+    if (inbox) html += '<div class="warn">' + inbox + ' note' + (inbox === 1 ? '' : 's') + ' in this game still need a player (yellow).</div>';
+    g.teamIds.forEach(function (tid, i) {
+      var t = team(tid);
+      var ps = S.players.filter(function (p) { return p.teamId === tid; }).map(function (p) { return { p: p, s: stats(p, g.id) }; })
+        .sort(function (a, b) { return (b.p.follow - a.p.follow) || (b.s.here.length - a.s.here.length) || (b.s.all.length - a.s.all.length) || byNumber(a.p, b.p); });
+      var noted = ps.filter(function (x) { return x.s.all.length || x.p.follow || x.p.rating || x.p.hand || (x.p.checks && Object.keys(x.p.checks).length); });
+      var rest = ps.filter(function (x) { return noted.indexOf(x) < 0; });
+      var open = showAll[tid];
+      html += '<div class="team-block"><h3><span class="swatch" style="background:var(--team' + (i ? 'B' : 'A') + ')"></span>' + esc(shortTeam(t.name)) + '</h3>' +
+        '<div class="alias">Called:<input data-alias="' + tid + '" value="' + esc(g.aliases[tid] || '') + '" placeholder="jersey color, short name…"></div>';
+      if (!ps.length) html += '<div class="empty">No roster. Players appear as you mention numbers.</div>';
+      (open ? noted.concat(rest) : noted).forEach(function (x) { html += playerRow(x.p, x.s); });
+      if (rest.length) html += '<button class="more" data-more="' + tid + '">' + (open ? 'Hide' : 'Show') + ' full roster (' + rest.length + ' more)</button>';
+      html += '</div>';
+    });
+    $('players').innerHTML = html;
+  }
+  function playerRow(p, s) {
+    var nm = [p.first, p.last].filter(Boolean).join(' ');
+    var sub = [p.position, p.grad && ('’' + String(p.grad).slice(-2)), p.school, s.tags.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+    var counts = s.all.length ? (s.here.length + ' here' + (s.all.length > s.here.length ? ' · ' + s.all.length + ' total' : '')) : '';
+    return '<div class="player' + (S.filter === p.id ? ' sel' : '') + (s.all.length ? '' : ' quiet') + '" data-pick="' + p.id + '">' +
+      '<div class="num">' + (p.number == null || p.number === '' ? '–' : esc(p.number)) + '</div>' +
+      '<div style="min-width:0"><div class="name">' + (p.follow ? '<span class="follow">★ </span>' : '') + (nm ? esc(nm) : '<span class="help">name? ✎</span>') +
+        (p.committed ? '<span class="committed" title="Committed (per event book)">C</span>' : '') +
+        (p.hand ? '<span class="hand" title="' + esc(handName(p.hand)) + '">' + esc(p.hand) + '</span>' : '') +
+        (p.rating ? ' <span class="stars">' + '★'.repeat(p.rating) + '</span>' : '') + ' ' + miniChecks(p) + '</div>' +
+        '<div class="sub">' + esc(sub) + '</div></div>' +
+      '<div class="count">' + counts + (s.plus ? ' <span class="tone-plus">+' + s.plus + '</span>' : '') + (s.minus ? ' <span class="tone-minus">−' + s.minus + '</span>' : '') +
+        '<br><button data-editp="' + p.id + '" title="Edit player" style="padding:0 6px;font-size:12px">✎</button> ' +
+        '<button data-follow="' + p.id + '" title="Follow up" style="padding:0 6px;font-size:12px">' + (p.follow ? '★' : '☆') + '</button></div></div>';
+  }
+
+  function renderChecklistEditor() {
+    $('clNote').textContent = S.checklistsEdited ? 'Your lists. One item per line, in the order you will say yes/no.'
+      : 'These are DRAFTS of common evaluation points, not your staff’s list. Replace them: one item per line, in the order you will say yes/no.';
+    if ($('clBox').open && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.cl) return;
+    $('clEdit').innerHTML = Object.keys(POS_NAMES).map(function (k) {
+      return '<label>' + POS_NAMES[k] + '</label><textarea data-cl="' + k + '">' + esc((S.checklists[k] || []).join('\n')) + '</textarea>';
+    }).join('');
+  }
+  $('clReset').onclick = function () { ask('Replace your checklist items with the drafts?', null, function () { S.checklists = JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)); S.checklistsEdited = false; save(); render(); }); };
+  // live coverage board: every rostered player in this game, lit up once they have a note here
+  function renderBoard() {
+    var g = game(); if (!g) { $('board').innerHTML = ''; return; }
+    var sel = S.filter ? player(S.filter) : null;
+    $('board').innerHTML = (S.scout ? '' : '<div class="scoutrow"><label for="scoutIn2" style="margin:0">Your initials (stamped on every note)</label><input id="scoutIn2" data-scout="1" maxlength="4" placeholder="KB"></div>') +
+      g.teamIds.map(function (tid) {
+      var ps = S.players.filter(function (p) { return p.teamId === tid; })
+        .sort(function (a, b) { return (a.number == null ? 999 : a.number) - (b.number == null ? 999 : b.number); });
+      if (!ps.length) return '';
+      var got = 0, call = ((g.aliases && g.aliases[tid]) || '').split(',')[0].trim();
+      var cells = ps.map(function (p) {
+        var n = S.notes.filter(function (x) { return x.gameId === g.id && x.playerIds.indexOf(p.id) >= 0; }).length;
+        if (n) got++;
+        var labels = checklistFor(p), ch = p.checks || {}, done = labels.length && labels.every(function (l) { return ch[l]; });
+        return '<button class="bchip ' + slotClass(tid) + (n ? ' got' : '') + (p.id === S.lastPlayerId ? ' last' : '') + (S.filter === p.id ? ' sel' : '') + (p.committed ? ' com' : '') +
+          '" data-bpick="' + p.id + '" title="' + esc(playerLabel(p)) + '"><span class="n">' + esc(p.number == null ? '?' : p.number) + '</span><span class="l">' + esc(p.last || p.first || '') + '</span>' +
+          (n ? '<span class="c">' + n + '</span>' : '') + (done ? '<span class="k">✓</span>' : '') + '</button>';
+      }).join('');
+      return '<div class="bteam ' + slotClass(tid) + '"><div class="bh"><b>' + esc(call ? call.charAt(0).toUpperCase() + call.slice(1) + ' · ' : '') + esc(shortTeam(team(tid).name)) + '</b>' + pg(teamPage(tid)) +
+        '<span style="margin-left:auto">' + got + '/' + ps.length + ' noted</span></div><div class="bgrid">' + cells + '</div>' +
+        (sel && sel.teamId === tid ? boardCard(sel, g) : '') + '</div>';
+    }).join('');
+  }
+  // ---------- book page lookup: "number 9 on page 75" ----------
+  function teamAtPage(n) {
+    if (!E) return null;
+    var exact = E.teams.find(function (t) { return Number(t.page) === n; });
+    if (exact) return { t: exact, cont: false };
+    var before = E.teams.filter(function (t) { return Number(t.page) < n; }).sort(function (a, b) { return b.page - a.page; })[0];
+    return before && n - before.page <= 2 ? { t: before, cont: true } : null;
+  }
+  function renderBook() {
+    var box = $('bookView');
+    if (!S.bookPage) { box.innerHTML = ''; return; }
+    if (!E) { box.innerHTML = '<p class="help">Load the event file first.</p>'; return; }
+    var hit = teamAtPage(S.bookPage);
+    if (!hit) { box.innerHTML = '<div class="book"><div class="bh"><b>Page ' + S.bookPage + ' isn’t a team roster page</b><button data-bookclose="1">✕</button></div><p class="help">Roster pages run from p.' +
+      Math.min.apply(null, E.teams.map(function (t) { return t.page; })) + ' to p.' + Math.max.apply(null, E.teams.map(function (t) { return t.page; })) + '.</p></div>'; return; }
+    var et = hit.t, tid = ensureEventTeam(et.name, et.division);
+    var order = {}; et.players.forEach(function (x, i) { order[(x.number == null ? '' : x.number) + '|' + (x.last || '')] = i; });
+    var ps = S.players.filter(function (p) { return p.teamId === tid; }).sort(function (a, b) {
+      var ia = order[(a.number == null ? '' : a.number) + '|' + (a.last || '')], ib = order[(b.number == null ? '' : b.number) + '|' + (b.last || '')];
+      return (ia == null ? 999 : ia) - (ib == null ? 999 : ib) || (a.number || 0) - (b.number || 0);
+    });
+    var noted = 0;
+    var rows = ps.map(function (p) {
+      var ns = S.notes.filter(function (n) { return n.playerIds.indexOf(p.id) >= 0; });
+      var has = ns.length || p.hand || p.rating || (p.checks && Object.keys(p.checks).length);
+      if (has) noted++;
+      var nm = [p.first, p.last].filter(Boolean).join(' ') || 'Name unknown';
+      var sub = [p.position, p.grad && "'" + String(p.grad).slice(-2), p.school].filter(Boolean).join(' · ');
+      return '<button class="brow' + (has ? ' has' : '') + '" data-bkp="' + p.id + '"><span class="num">' + esc(p.number == null ? '?' : p.number) + '</span><b>' + esc(nm) + '</b>' +
+        (p.committed ? ' <span class="committed">C</span>' : '') + (p.hand ? '<span class="hand">' + esc(p.hand) + '</span>' : '') +
+        (p.rating ? ' <span class="stars">' + '★'.repeat(p.rating) + '</span>' : '') + ' ' + miniChecks(p) +
+        '<div class="help" style="margin-left:2.6em">' + esc(sub) + '</div>' +
+        (ns.length ? '<div class="bnotes">' + ns.map(function (n) {
+          var g = gameById(n.gameId), opp = g ? g.teamIds.filter(function (t) { return t !== p.teamId; })[0] : null;
+          return '<div>' + (n.scout ? '<span class="sc">' + esc(n.scout) + '</span>' : '') + (n.starred ? '★ ' : '') + esc(n.text) +
+            ' <span class="when">' + esc([g && g.time, opp && 'vs ' + shortTeam(team(opp).name)].filter(Boolean).join(' ')) + '</span></div>';
+        }).join('') + '</div>' : '') + '</button>' +
+        (S.bookSel === p.id ? '<div class="bcard">' + playerCard(p) + '</div>' : '');
+    }).join('');
+    box.innerHTML = '<div class="book"><div class="bh"><b>p.' + esc(et.page) + ' · ' + esc(shortTeam(et.name)) + (hit.cont ? ' <span class="help">(page ' + S.bookPage + ' continues this roster)</span>' : '') +
+      '</b><span class="help">' + noted + '/' + ps.length + ' noted</span><button data-bookclose="1" aria-label="Close">✕</button></div>' + rows + '</div>';
+  }
+  $('bookForm').addEventListener('submit', function (e) {
+    e.preventDefault(); var n = parseInt($('bookPg').value, 10);
+    S.bookPage = n > 0 ? n : null; S.bookSel = null; $('bookPg').blur(); save(); render();
+  });
+  function boardCard(p, g) {
+    var mine = S.notes.filter(function (n) { return n.gameId === g.id && n.playerIds.indexOf(p.id) >= 0; }).slice(-3);
+    return '<div class="bcard"><button class="close" data-bpick="' + p.id + '" aria-label="Close">✕</button>' + playerCard(p) +
+      (mine.length ? '<div class="recent">' + mine.map(function (n) { return '<div>' + (n.scout ? '<span class="sc">' + esc(n.scout) + '</span>' : '') + esc(n.text) + '</div>'; }).join('') + '</div>' : '') + '</div>';
+  }
+  function render() {
+    renderChecklistEditor(); renderBook(); renderBoard();
+    if ($('scoutIn') && document.activeElement !== $('scoutIn')) $('scoutIn').value = S.scout || '';
+    renderGameSel(); renderPeriods(); renderFeed(); renderPlayers();
+    $('undoImport').hidden = !(S.lastImport && S.notes.some(function (n) { return n.importId === S.lastImport.id; }));
+    $('pickGameBtn').textContent = game() ? 'Change game' : 'Pick a game';
+  }
+
+  // ---------- clicks ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-bkp],[data-bookclose],[data-bpick],[data-hand],[data-chk],[data-rate],[data-eg],[data-fix],[data-keep],[data-star],[data-edit],[data-del],[data-editp],[data-follow],[data-more],[data-view],[data-pick]');
+    if (!el) return;
+    var d = el.dataset;
+    if (d.bookclose) { S.bookPage = null; S.bookSel = null; $('bookPg').value = ''; save(); render(); return; }
+    if (d.bkp) { if (e.target.closest('.bcard')) return; S.bookSel = S.bookSel === d.bkp ? null : d.bkp; save(); render(); return; }
+    if (d.bpick) { S.filter = S.filter === d.bpick ? null : d.bpick; save(); render(); return; }
+    if (d.hand) { var ph = player(d.hand); ph.hand = ph.hand === d.val ? null : d.val; save(); render(); return; }
+    if (d.chk) { var pc = player(d.chk); pc.checks = pc.checks || {}; pc.checks[d.label] = pc.checks[d.label] === d.val ? undefined : d.val;
+      if (!pc.checks[d.label]) delete pc.checks[d.label]; save(); render(); return; }
+    if (d.rate) { var pr = player(d.rate); pr.rating = pr.rating === +d.val ? null : +d.val; save(); render(); return; }
+    if (d.eg != null) { startEventGame(+d.eg); return; }
+    if (d.fix) { reassign(d.fix, d.to); return; }
+    if (d.keep) { var nk = S.notes.find(function (x) { return x.id === d.keep; }); if (nk) { nk.suggest = null; nk.confidence = 'medium'; } save(); render(); return; }
+    if (d.star) { var n = S.notes.find(function (x) { return x.id === d.star; }); n.starred = !n.starred;
+      if (n.starred) n.playerIds.forEach(function (id) { var p = player(id); if (p) p.follow = true; }); save(); render(); return; }
+    if (d.edit) { var n2 = S.notes.find(function (x) { return x.id === d.edit; }); ask('Edit note', n2.text, function (v) { if (v.trim()) { n2.text = v.trim(); save(); render(); } }); return; }
+    if (d.del) { S.notes = S.notes.filter(function (x) { return x.id !== d.del; }); prune(); save(); render(); return; }
+    if (d.editp) {
+      e.stopPropagation(); var p = player(d.editp);
+      ask('Player: number, name, position, grad year\n(e.g. 23 Luke Ramos M 2029)', [p.number, p.first, p.last, p.position, p.grad].filter(function (x) { return x != null && x !== ''; }).join(' '), function (v2) {
+        var r = R.parseRoster(v2)[0]; if (!r) return;
+        var clash = r.number != null && S.players.find(function (x) { return x.id !== p.id && x.teamId === p.teamId && Number(x.number) === r.number; });
+        if (clash) { toast('#' + r.number + ' already exists on ' + shortTeam(team(p.teamId).name)); return; }
+        if (r.number != null) p.number = r.number; p.first = r.first; p.last = r.last; p.position = r.position || p.position; p.grad = r.grad || p.grad;
+        save(); render();
+      });
+      return;
+    }
+    if (d.follow) { e.stopPropagation(); var pf = player(d.follow); pf.follow = !pf.follow; save(); render(); return; }
+    if (d.more) { showAll[d.more] = !showAll[d.more]; renderPlayers(); return; }
+    if (d.view) { S.view = d.view; S.filter = null; save(); render(); return; }
+    if (d.pick) { S.filter = S.filter === d.pick ? null : d.pick; save(); render(); if (S.filter) $('feed').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  });
+  document.addEventListener('change', function (e) {
+    var ds = e.target.dataset || {};
+    if (ds.reassign) reassign(ds.reassign, e.target.value);
+    if (ds.scout) { S.scout = e.target.value.trim().toUpperCase().slice(0, 4); save(); render(); if (S.scout) toast('Notes will be marked ' + S.scout); }
+    if (ds.pos) {
+      var pp = player(ds.pos); pp.checkPos = e.target.value || null;
+      if (pp.pendingChecks && checklistFor(pp).length) { var a2 = R.parseChecks(pp.pendingChecks, checklistFor(pp)); if (a2) pp.checks = Object.assign(pp.checks || {}, a2); delete pp.pendingChecks; }
+      save(); render();
+    }
+    if (ds.cl) { S.checklists[ds.cl] = e.target.value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8); S.checklistsEdited = true; save(); render(); toast(POS_NAMES[ds.cl] + ' checklist saved'); }
+    if (ds.alias) { var g = game(); if (g) { g.aliases[ds.alias] = e.target.value.trim(); save(); toast('Saved: ' + (e.target.value.trim() || 'no spoken names')); } }
+    if (ds.rosterFile && e.target.files[0]) {
+      var f = e.target.files[0];
+      if (/\.(xlsx?|numbers|pdf)$/i.test(f.name)) { toast('Save it as CSV first, or copy-paste the table'); e.target.value = ''; return; }
+      var reader = new FileReader();
+      reader.onload = function () { $(ds.rosterFile).value = String(reader.result); e.target.value = ''; };
+      reader.readAsText(f);
+    }
+  });
+  $('clearFilter').onclick = function () { S.filter = null; save(); render(); };
+
+  // ---------- export ----------
+  function noteGameTag(n) { var g = gameById(n.gameId); return g ? gameLabel(g) : ''; }
+  function report() {
+    var lines = ['# ' + (E ? E.name : 'Scouting notes'), '', '_Exported ' + new Date().toLocaleString() + ' · ' + S.notes.length + ' notes · ' + S.games.length + ' games_', ''];
+    var teamIds = Object.keys(S.teams).filter(function (tid) {
+      return S.players.some(function (p) { return p.teamId === tid && (p.follow || p.rating || p.hand || (p.checks && Object.keys(p.checks).length) || S.notes.some(function (n) { return n.playerIds.indexOf(p.id) >= 0; })); });
+    }).sort(function (a, b) { return team(a).name.localeCompare(team(b).name); });
+    var follows = S.players.filter(function (p) { return p.follow; });
+    if (follows.length) {
+      lines.push('## Follow-up list', '');
+      follows.forEach(function (p) { lines.push('- ★ ' + playerLabel(p) + [p.position, p.hand && 'Hand ' + p.hand, p.grad, p.school].filter(Boolean).map(function (x) { return ' · ' + x; }).join('') + (p.committed ? ' · committed' : '') + (p.rating ? ' · rating ' + p.rating + '/5' : '')); });
+      lines.push('');
+    }
+    teamIds.forEach(function (tid) {
+      var t = team(tid);
+      var ps = S.players.filter(function (p) { return p.teamId === tid; }).map(function (p) { return { p: p, s: stats(p) }; })
+        .filter(function (x) { return x.s.all.length || x.p.follow || x.p.rating || x.p.hand || (x.p.checks && Object.keys(x.p.checks).length); })
+        .sort(function (a, b) { return (b.p.follow - a.p.follow) || ((b.p.rating || 0) - (a.p.rating || 0)) || (b.s.all.length - a.s.all.length); });
+      lines.push('## ' + t.name + (t.division ? ' (' + t.division + ')' : ''), '');
+      ps.forEach(function (x) {
+        var p = x.p, s = x.s;
+        lines.push('### ' + (p.follow ? '★ ' : '') + '#' + (p.number == null ? '?' : p.number) + ' ' + ([p.first, p.last].filter(Boolean).join(' ') || '(name unknown)'), '');
+        lines.push([p.position, p.hand && ('Hand ' + p.hand + ' (' + handName(p.hand).toLowerCase() + ')'), p.grad && ('Class of ' + p.grad), p.school, p.committed && 'Committed (per event book)', p.rating && ('Rating ' + p.rating + '/5'),
+          s.all.length + ' note' + (s.all.length === 1 ? '' : 's') + ' in ' + s.games + ' game' + (s.games === 1 ? '' : 's') + ' (+' + s.plus + ' / −' + s.minus + ')', s.tags.length && ('Seen: ' + s.tags.join(', '))].filter(Boolean).join(' · '), '');
+        var cl = checklistFor(p), ch = p.checks || {};
+        if (cl.length && Object.keys(ch).length) {
+          lines.push('**' + POS_NAMES[checklistKey(p)] + ' checklist:** ' + cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? '✓' : ch[l] === 'n' ? '✗' : '—'); }).join(' · ') +
+            ' (' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ')', '');
+        }
+        s.all.forEach(function (n) { lines.push('- ' + (n.scout ? n.scout + ': ' : '') + (n.starred ? '★ ' : '') + '[' + [noteGameTag(n), n.period].filter(Boolean).join(' · ') + '] ' + n.text + (n.tone === 'plus' ? ' (+)' : n.tone === 'minus' ? ' (−)' : '')); });
+        lines.push('');
+      });
+    });
+    var inbox = S.notes.filter(function (n) { return !n.playerIds.length; });
+    if (inbox.length) { lines.push('## Notes without a player', ''); inbox.forEach(function (n) { lines.push('- [' + [noteGameTag(n), n.period].filter(Boolean).join(' · ') + '] ' + n.text); }); lines.push(''); }
+    return lines.join('\n');
+  }
+  function csv() {
+    var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var rows = [['game_date', 'game_time', 'field', 'game', 'period', 'team', 'number', 'first', 'last', 'position', 'grad', 'high_school', 'committed', 'player_rating', 'follow_up', 'note', 'tags', 'tone', 'starred', 'matched_by', 'noted_at', 'checklist', 'hand']];
+    S.notes.forEach(function (n) {
+      var g = gameById(n.gameId) || {};
+      (n.playerIds.length ? n.playerIds : [null]).forEach(function (id) {
+        var p = id ? player(id) : null;
+        rows.push([g.date, g.time, g.field, gameLabel(g.teamIds ? g : null), n.period, p ? team(p.teamId).name : '', p ? p.number : '', p ? p.first : '', p ? p.last : '',
+          p ? p.position : '', p ? p.grad : '', p ? p.school : '', p && p.committed ? 'yes' : '', p ? (p.rating || '') : '', p && p.follow ? 'yes' : '',
+          n.text, (n.tags || []).join('; '), n.tone, n.starred ? 'yes' : '', n.by, n.ts,
+          p ? checklistFor(p).map(function (l) { var v = (p.checks || {})[l]; return l + ': ' + (v === 'y' ? 'yes' : v === 'n' ? 'no' : '-'); }).join('; ') : '', p ? (p.hand || '') : '']);
+      });
+    });
+    return rows.map(function (r) { return r.map(q).join(','); }).join('\n');
+  }
+  function download(name, text, type) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    // inside claude.ai downloads are blocked: also copy, so the export is never lost
+    try { navigator.clipboard.writeText(text).then(function () { toast('Copied to clipboard (if no file appeared, paste it into Notes)'); }, function () {}); } catch (e) {}
+  }
+  function fileBase() { return ((E ? E.name : 'scout-notes') + '-' + new Date().toISOString().slice(0, 10)).replace(/[^a-z0-9]+/gi, '-').toLowerCase(); }
+  $('exportMd').onclick = function () { download(fileBase() + '.md', report(), 'text/markdown'); };
+  $('exportCsv').onclick = function () { download(fileBase() + '.csv', csv(), 'text/csv'); };
+  // Google Sheet "TEST APP NOTE TAKING": one row per player, tab-separated so it pastes into columns
+  var SHEET_COLS = ['First Name', 'Last Name', 'Position', 'Stats (Height, Weight, GPA)', 'Player Email', 'Player Phone #', 'School', 'Club Team', 'Notes', 'Contact', 'CO/CDN', 'Rank'];
+  function sheetRegion(teamName) { var m = String(teamName || '').match(/\((CO|CN)\)/); return m ? (m[1] === 'CO' ? 'CO' : 'CDN') : ''; }
+  function sheetRows() {
+    return S.players.filter(function (p) {
+      return p.follow || p.rating || p.hand || (p.checks && Object.keys(p.checks).length) || S.notes.some(function (n) { return n.playerIds.indexOf(p.id) >= 0; });
+    }).sort(function (a, b) { return ((b.rating || 0) - (a.rating || 0)) || String(a.last || '').localeCompare(String(b.last || '')); }).map(function (p) {
+      var bits = [];
+      if (p.number != null) bits.push('#' + p.number);
+      if (p.grad) bits.push('Class of ' + p.grad);
+      if (p.hand) bits.push('Hand ' + p.hand);
+      var cl = checklistFor(p), ch = p.checks || {};
+      if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' checklist ' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ': ' +
+        cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? 'Y' : ch[l] === 'n' ? 'N' : '-'); }).join(', '));
+      S.notes.filter(function (n) { return n.playerIds.indexOf(p.id) >= 0; }).forEach(function (n) {
+        var g = gameById(n.gameId), opp = g ? g.teamIds.filter(function (t) { return t !== p.teamId; })[0] : null;
+        bits.push((n.scout ? n.scout + ' ' : '') + (n.starred ? '★ ' : '') + (g && g.time ? g.time + ' ' : '') + (opp ? 'vs ' + shortTeam(team(opp).name) + ': ' : '') + n.text);
+      });
+      var pos = p.position || (checklistKey(p) ? POS_NAMES[checklistKey(p)] : '');
+      return [p.first || '', p.last || '', pos, '', '', '', p.school || '', shortTeam(team(p.teamId).name), bits.join(' | '), '', sheetRegion(team(p.teamId).name), p.rating || ''];
+    });
+  }
+  function sheetTSV(withHeader) {
+    var rows = sheetRows(); if (withHeader) rows.unshift(SHEET_COLS);
+    return rows.map(function (r) { return r.map(function (c) { return String(c).replace(/[\t\r\n]+/g, ' ').trim(); }).join('\t'); }).join('\n');
+  }
+  // ---------- two scouts ----------
+  function pkey(p) { return { team: p.teamId, number: p.number, last: p.last || '' }; }
+  function shareJSON() {
+    var games = {}; S.games.forEach(function (g) { if (g.eventKey) games[g.id] = g.eventKey; });
+    var notes = S.notes.filter(function (n) { return games[n.gameId] && n.playerIds.length; }).map(function (n) {
+      return { id: n.id, game: games[n.gameId], ts: n.ts, period: n.period, text: n.text, scout: n.scout || S.scout || '', starred: n.starred, tone: n.tone, tags: n.tags, rating: n.rating,
+        players: n.playerIds.map(function (id) { return pkey(player(id)); }) };
+    });
+    var players = S.players.filter(function (p) { return p.hand || p.rating || p.follow || p.checkPos || (p.checks && Object.keys(p.checks).length); }).map(function (p) {
+      var k = pkey(p); k.hand = p.hand || null; k.rating = p.rating || null; k.follow = !!p.follow; k.checkPos = p.checkPos || null; k.checks = p.checks || {}; return k;
+    });
+    return JSON.stringify({ kind: 'scoutnotes-share', v: 1, scout: S.scout || '', event: E ? E.name : '', notes: notes, players: players });
+  }
+  function ensureGameQuiet(key) {
+    var g = S.games.find(function (x) { return x.eventKey === key; }); if (g) return g;
+    var i = +key.slice(3), eg = E && E.games[i]; if (!eg) return null;
+    var a = ensureEventTeam(eg.team1, eg.division), b = ensureEventTeam(eg.team2, eg.division);
+    g = { id: uid(), eventKey: key, date: eg.date, time: eg.time, field: eg.field, venue: eg.venue, division: eg.division, teamIds: [a, b], aliases: {} };
+    g.aliases[a] = suggestAliases(eg.team1, eg.team2); g.aliases[b] = suggestAliases(eg.team2, eg.team1);
+    S.games.push(g); return g;
+  }
+  function resolvePlayer(k) {
+    var c = S.players.filter(function (x) { return x.teamId === k.team && x.number != null && k.number != null && Number(x.number) === Number(k.number); });
+    return c.find(function (x) { return (x.last || '') === k.last; }) || c[0] || (S.teams[k.team] && k.number != null ? findOrCreate(k.team, k.number) : null);
+  }
+  function addShared(text) {
+    var d = JSON.parse(String(text).trim());
+    if (!d || d.kind !== 'scoutnotes-share') throw new Error('not a share');
+    if (!E) throw new Error('Load the event file first');
+    var have = {}; S.notes.forEach(function (n) { have[n.id] = true; });
+    var added = 0, conflicts = [];
+    d.notes.forEach(function (n) {
+      if (have[n.id]) return;
+      var g = ensureGameQuiet(n.game); if (!g) return;
+      var ids = n.players.map(function (k) { var p = resolvePlayer(k); return p ? p.id : null; }).filter(Boolean); if (!ids.length) return;
+      S.notes.push({ id: n.id, gameId: g.id, ts: n.ts, period: n.period, text: n.text, playerIds: ids, ambiguous: null, by: 'from ' + (n.scout || 'teammate'),
+        confidence: 'high', suggest: null, tags: n.tags || [], tone: n.tone, rating: n.rating, starred: !!n.starred, source: 'shared', scout: n.scout || d.scout || '' });
+      have[n.id] = true; added++;
+    });
+    d.players.forEach(function (k) {
+      var p = resolvePlayer(k); if (!p) return;
+      var diff = [];
+      if (k.hand) { if (!p.hand) p.hand = k.hand; else if (p.hand !== k.hand) diff.push('hand ' + k.hand); }
+      if (k.rating) { if (!p.rating) p.rating = k.rating; else if (p.rating !== k.rating) diff.push('rating ' + k.rating); }
+      if (k.follow) p.follow = true;
+      if (k.checkPos && !p.checkPos && !R.positionKey(p.position)) p.checkPos = k.checkPos;
+      p.checks = p.checks || {};
+      Object.keys(k.checks || {}).forEach(function (l) { if (!p.checks[l]) p.checks[l] = k.checks[l]; else if (p.checks[l] !== k.checks[l]) diff.push(l + ' ' + (k.checks[l] === 'y' ? 'yes' : 'no')); });
+      if (diff.length) conflicts.push({ p: p, text: 'Differs from yours: ' + diff.join(', ') });
+    });
+    conflicts.forEach(function (c) {
+      var last = S.notes.filter(function (n) { return n.playerIds.indexOf(c.p.id) >= 0; }).slice(-1)[0];
+      var gid = last ? last.gameId : (game() && game().id); if (!gid) return;
+      var id = 'cf-' + c.p.id + '-' + c.text.length + '-' + c.text.replace(/[^a-z0-9]/gi, '').slice(-24);
+      if (have[id]) return;
+      S.notes.push({ id: id, gameId: gid, ts: new Date().toISOString(), period: '', text: c.text, playerIds: [c.p.id], ambiguous: null, by: 'merge', confidence: 'high',
+        suggest: null, tags: [], tone: null, rating: null, starred: false, source: 'shared', scout: d.scout || '' });
+      have[id] = true;
+    });
+    save(); render();
+    return { added: added, conflicts: conflicts.length, scout: d.scout || 'teammate' };
+  }
+  $('shareCopy').onclick = function () {
+    if (!S.scout) { toast('Set your initials first'); $('scoutIn').focus(); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(shareJSON()) : Promise.reject()).then(function () { $('shareMsg').textContent = 'Copied. Paste it in a message to your teammate.'; }, function () { toast('Copy failed; try again'); });
+  };
+  $('shareAdd').onclick = function () {
+    try { var r = addShared($('shareText').value); $('shareText').value = ''; toast('Added ' + r.added + ' notes from ' + r.scout + (r.conflicts ? ' · ' + r.conflicts + ' differences noted' : '')); }
+    catch (err) { toast(/event file/.test(err.message) ? err.message : 'That isn’t copied Scout Notes text'); }
+  };
+  $('copySheet').onclick = function () {
+    var n = sheetRows().length; if (!n) return toast('No players with notes yet');
+    (navigator.clipboard ? navigator.clipboard.writeText(sheetTSV(true)) : Promise.reject()).then(function () {
+      toast(n + ' player row' + (n === 1 ? '' : 's') + ' copied with headers. In the sheet, tap cell A1 and paste (it replaces your last paste).');
+    }, function () { toast('Copy failed; try again'); });
+  };
+  $('copyMd').onclick = function () { (navigator.clipboard ? navigator.clipboard.writeText(report()) : Promise.reject()).then(function () { toast('Report copied'); }, function () { toast('Copy failed; use Report .md'); }); };
+  $('deleteGame').onclick = function () {
+    var g = game(); if (!g) return;
+    var n = gameNotes(g.id).length;
+    ask('Delete ' + gameLabel(g) + (n ? ' and its ' + n + ' notes' : '') + '? Rosters stay.', null, function () {
+      S.notes = S.notes.filter(function (x) { return x.gameId !== g.id; });
+      S.games = S.games.filter(function (x) { return x.id !== g.id; });
+      S.currentGameId = S.games.length ? S.games[S.games.length - 1].id : null;
+      prune(); save(); render();
+    });
+  };
+  $('wipe').onclick = function () { ask('Erase all games, players and notes from this browser? Copy the report first!', null, function () { S = blank(); save(); render(); }); };
+
+  render();
+  if (!game()) { $('picker').open = true; renderPicker(); }
+  // test hook
+  window.__scout = { sheetTSV: sheetTSV, shareJSON: shareJSON, addShared: addShared, state: function () { return S; }, startEventGame: startEventGame, report: report, csv: csv };
+})();
+</script>
+<div class="dlg" id="dlg" role="dialog" aria-modal="true"><div><p id="dlgMsg"></p><input id="dlgIn"><div class="row"><button id="dlgNo">Cancel</button><button id="dlgOk" class="primary">OK</button></div></div></div>
+</body>
+</html>
