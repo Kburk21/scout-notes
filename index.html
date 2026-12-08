@@ -310,6 +310,9 @@
     <div class="scoutrow" style="margin:6px 0"><label for="scoutIn" style="margin:0">Your initials</label><input id="scoutIn" data-scout="1" maxlength="4" placeholder="KB"></div>
     <p class="help">Each of you uses the app on your own phone with your own initials. To combine: tap <b>Copy my notes</b>, send the text to the other scout however you like,
       and they paste it below and tap <b>Add teammate's notes</b>. Notes keep their initials; adding the same text twice does nothing. Event games only.</p>
+    <p style="margin:8px 0 4px"><b>New teammate?</b> <span class="help">One file with the rosters, your live-backup link and your checklist items. Send it by text or AirDrop. They open the app link, enter their initials, then Pick a game → Load event file → this file.</span></p>
+    <div class="row"><button id="setupMate" class="primary">Set up a teammate</button><span class="help" id="setupMsg"></span></div>
+    <hr style="border:0;border-top:1px solid var(--line);margin:10px 0">
     <div class="row"><button id="shareCopy">Copy my notes</button><span class="help" id="shareMsg"></span></div>
     <textarea id="shareText" style="width:100%;min-height:90px;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px" placeholder="Paste your teammate's copied notes here"></textarea>
     <div class="row" style="margin-top:6px"><button class="primary" id="shareAdd">Add teammate's notes</button></div>
@@ -971,6 +974,7 @@
   function parseEventFile(text) {
     var t = String(text).trim().replace(/^\/\*[\s\S]*?\*\/\s*/, '').replace(/^window\.SCOUT_EVENT\s*=\s*/, '').replace(/;\s*$/, '');
     var ev = JSON.parse(t);
+    if (ev && ev.kind === 'scoutnotes-setup' && ev.event) { var setup = ev; ev = setup.event; ev.__setup = setup; }
     if (!ev || !Array.isArray(ev.games) || !Array.isArray(ev.teams)) throw new Error('not an event file');
     return ev;
   }
@@ -1318,8 +1322,14 @@
       var r = new FileReader();
       r.onload = function () {
         try {
-          var ev = parseEventFile(r.result);
+          var ev = parseEventFile(r.result), setup = ev.__setup; delete ev.__setup;
           localStorage.setItem(EVENT_KEY, JSON.stringify(ev));
+          if (setup) {
+            // teammate setup file: backup link + the sender's checklist items
+            if (setup.backupUrl && !S.backupUrl) { S.backupUrl = setup.backupUrl; $('backupUrl').value = setup.backupUrl; }
+            if (setup.checklists && !S.checklistsEdited) { S.checklists = setup.checklists; S.checklistsEdited = !!setup.checklistsEdited; }
+            save(); setTimeout(function () { toast('Set up from ' + (setup.from || 'your teammate') + '’s file' + (S.backupUrl ? ': live backup on' : '')); }, 2600);
+          }
           E = ev; pick = { date: '', division: '', q: '', mine: null };
           toast('Loaded ' + ev.name + ': ' + ev.games.length + ' games, ' + ev.teams.length + ' teams');
           render(); renderPicker();
@@ -2099,6 +2109,20 @@
     save(); render();
     return { added: added, conflicts: conflicts.length, scout: d.scout || 'teammate' };
   }
+  $('setupMate').onclick = function () {
+    if (!E) { toast('Load the event file first'); return; }
+    var data = JSON.stringify({ kind: 'scoutnotes-setup', v: 1, from: S.scout || '', made: new Date().toISOString(), backupUrl: S.backupUrl || null,
+      checklists: S.checklists, checklistsEdited: !!S.checklistsEdited, event: E });
+    var name = 'Scout-Notes-setup-from-' + (S.scout || 'me') + '.json', link = location.origin + location.pathname;
+    var file = null; try { file = new File([data], name, { type: 'application/json' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: 'Scout Notes setup', text: 'Scout Notes: ' + link + ' (enter your initials, then Pick a game → Load event file → this file)' })
+        .then(function () { $('setupMsg').textContent = 'Sent.'; }, function () {});
+    } else {
+      download(name, data, 'application/json');
+      $('setupMsg').textContent = 'Saved ' + name + '. Send it to your teammate with the app link: ' + link;
+    }
+  };
   $('shareCopy').onclick = function () {
     if (!S.scout) { toast('Set your initials first'); $('scoutIn').focus(); return; }
     (navigator.clipboard ? navigator.clipboard.writeText(shareJSON()) : Promise.reject()).then(function () { $('shareMsg').textContent = 'Copied. Paste it in a message to your teammate.'; }, function () { toast('Copy failed; try again'); });
