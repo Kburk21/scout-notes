@@ -209,6 +209,12 @@
   .cloud.ok { border-color: var(--plus); color: var(--plus); }
   .cloud.wait { border-color: var(--warn-line); }
   .cloud.err { border-color: var(--minus); color: var(--minus); }
+  .gw { display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 4px; }
+  .gstar { font-size: 22px; padding: 0; color: #d49b00; }
+  .mate { font-size: 10px; font-weight: 800; border-radius: 4px; padding: 0 4px; background: var(--chip); margin-left: 4px; }
+  .seen h3 { font-size: 13px; text-transform: none; margin: 10px 0 4px; }
+  .seen .tr { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .seen .tr .who { display: block; font-size: 13px; opacity: .85; }
   /* phone: keep last so it overrides the rules above */
   @media (max-width: 600px) {
     .wrap { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(10px + env(safe-area-inset-right)); }
@@ -305,6 +311,10 @@
       <span class="help" id="importMsg"></span>
     </div>
   </details>
+  <details class="panel seen" id="seenBox">
+    <summary>Teams seen: who has covered what</summary>
+    <div id="seenView"></div>
+  </details>
   <details class="panel" id="shareBox">
     <summary>Two scouts: share notes with a teammate</summary>
     <div class="scoutrow" style="margin:6px 0"><label for="scoutIn" style="margin:0">Your initials</label><input id="scoutIn" data-scout="1" maxlength="4" placeholder="KB"></div>
@@ -354,7 +364,7 @@
         <div class="cl-edit" id="clEdit"></div>
         <button id="clReset" class="more">Reset to the drafts</button>
       </details>
-      <p class="help" style="margin-top:12px">App version 10</p>
+      <p class="help" style="margin-top:12px">App version 11</p>
       <details style="margin-top:12px">
         <summary class="help" style="cursor:pointer">Voice commands</summary>
         <ul class="help">
@@ -1153,7 +1163,7 @@
     var a = shortTeam(team(g.teamIds[0]).name), b = shortTeam(team(g.teamIds[1]).name);
     var when = [g.date ? dayName(g.date) : '', g.time, g.field ? 'F' + g.field : ''].filter(Boolean).join(' ');
     var pl = g.eventKey ? planFor(+g.eventKey.slice(3)) : null;
-    return (when ? when + ' · ' : (g.label && !long ? g.label + ' · ' : '')) + (pl ? pl.half + ' · ' : '') + a + ' vs ' + b;
+    return (when ? when + ' · ' : (g.label && !long ? g.label + ' · ' : '')) + (pl && pl.half ? pl.half + ' · ' : '') + a + ' vs ' + b;
   }
 
   // ---------- teams & players ----------
@@ -1268,7 +1278,16 @@
 
   // ---------- event picker ----------
   var pick = { date: '', division: '', q: '', mine: null };
-  function planFor(i) { if (!E || !E.plan) return null; return E.plan.items.find(function (x) { return x.game === i; }) || null; }
+  // each scout has their own plan; the event file's plan seeds it only for the person it was made for (not a teammate setup)
+  function ensurePlan() {
+    if (S.myPlan) return;
+    S.myPlan = {};
+    if (E && E.plan && !S.setupFrom) E.plan.items.forEach(function (x) { S.myPlan[x.game] = { half: x.half || '' }; });
+  }
+  function planFor(i) { if (!E) return null; ensurePlan(); var x = S.myPlan[i]; return x ? { half: x.half || '' } : null; }
+  function planCount() { ensurePlan(); return Object.keys(S.myPlan).length; }
+  function matesFor(i) { var m = S.matePlans || {}; return Object.keys(m).filter(function (k) { return m[k].indexOf(Number(i)) >= 0; }); }
+  function planList() { ensurePlan(); return Object.keys(S.myPlan).map(Number); }
   function renderPicker() {
     var box = $('eventPicker');
     var loader = '<label class="filebtn">' + (E ? 'Replace event file' : 'Load event file (from Files / AirDrop)') +
@@ -1285,34 +1304,47 @@
       pick.date = dates.indexOf(iso) >= 0 ? iso : dates[0];
     }
     var q = pick.q.trim().toLowerCase();
-    if (pick.mine === null) pick.mine = !!(E.plan && E.plan.items.length);
+    if (pick.mine === null) pick.mine = planCount() > 0;
+    var mate = typeof pick.mine === 'string' ? pick.mine : null;
     var list = E.games.map(function (g, i) { return { g: g, i: i }; }).filter(function (x) {
-      if (pick.mine) return !!planFor(x.i) && (!q || (x.g.team1 + ' ' + x.g.team2).toLowerCase().indexOf(q) >= 0);
+      var hitQ = !q || (x.g.team1 + ' ' + x.g.team2).toLowerCase().indexOf(q) >= 0;
+      if (mate) return ((S.matePlans || {})[mate] || []).indexOf(x.i) >= 0 && hitQ;
+      if (pick.mine) return !!planFor(x.i) && hitQ;
       if (pick.date && x.g.date !== pick.date) return false;
       if (pick.division && String(x.g.division) !== pick.division) return false;
       if (q && (x.g.team1 + ' ' + x.g.team2).toLowerCase().indexOf(q) < 0) return false;
       return true;
     });
-    if (pick.mine) list.sort(function (a, b) { return (a.g.date + to24(a.g.time)).localeCompare(b.g.date + to24(b.g.time)) || planFor(a.i).half.localeCompare(planFor(b.i).half); });
+    if (pick.mine) list.sort(function (a, b) { return (a.g.date + to24(a.g.time)).localeCompare(b.g.date + to24(b.g.time)) || ((planFor(a.i) || {}).half || '').localeCompare((planFor(b.i) || {}).half || ''); });
     var started = {}; S.games.forEach(function (g) { if (g.eventKey) started[g.eventKey] = true; });
     var html = '<div class="filters">' +
-      (E.plan ? '<span class="seg"><button data-mine="1" class="' + (pick.mine ? 'on' : '') + '">My plan (' + E.plan.items.length + ')</button><button data-mine="0" class="' + (pick.mine ? '' : 'on') + '">All games</button></span>' : '') +
+      '<span class="seg"><button data-mine="1" class="' + (pick.mine === true ? 'on' : '') + '">My plan (' + planCount() + ')</button>' +
+        Object.keys(S.matePlans || {}).map(function (k) { return '<button data-mine="m:' + esc(k) + '" class="' + (mate === k ? 'on' : '') + '">' + esc(k) + '’s (' + S.matePlans[k].length + ')</button>'; }).join('') +
+        '<button data-mine="0" class="' + (pick.mine ? '' : 'on') + '">All games</button></span>' +
       '<select id="pkDate">' + dates.map(function (d) { return '<option value="' + d + '"' + (d === pick.date ? ' selected' : '') + '>' + dayName(d) + '</option>'; }).join('') + '<option value=""' + (pick.date ? '' : ' selected') + '>Both days</option></select>' +
       '<select id="pkDiv"><option value="">All divisions</option>' + divs.map(function (d) { return '<option value="' + d + '"' + (d === pick.division ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select>' +
       '<input id="pkQ" placeholder="Search a team, e.g. 91 NJ" value="' + esc(pick.q) + '">' +
       '</div>';
     html += '<div class="games-list">' + (list.length ? list.map(function (x) {
       var g = x.g;
-      return '<button class="gbtn' + (started['eg:' + x.i] ? ' mine' : '') + '" data-eg="' + x.i + '">' +
+      var inPlan = !!planFor(x.i), mates = matesFor(x.i);
+      return '<div class="gw"><button class="gbtn' + (started['eg:' + x.i] ? ' mine' : '') + '" data-eg="' + x.i + '">' +
         '<span><span class="t">' + esc(g.time) + '</span><br><span class="f">' + (pick.date ? '' : esc(dayName(g.date)) + ' ') + 'F' + esc(g.field) + ' · ' + esc(g.division) + '</span></span>' +
-        '<span>' + (planFor(x.i) ? '<span class="f"><b>' + esc(planFor(x.i).half) + '</b></span><br>' : '') + esc(shortTeam(g.team1)) + pg(bookPage(g.team1, g.division)) + '<br><span class="f">vs</span> ' + esc(shortTeam(g.team2)) + pg(bookPage(g.team2, g.division)) + (started['eg:' + x.i] ? ' <span class="f">· started</span>' : '') + '</span></button>';
-    }).join('') : '<div class="empty">No games match.</div>') + '</div>';
+        '<span>' + (planFor(x.i) ? '<span class="f"><b>' + esc(planFor(x.i).half) + '</b></span><br>' : '') + esc(shortTeam(g.team1)) + pg(bookPage(g.team1, g.division)) + '<br><span class="f">vs</span> ' + esc(shortTeam(g.team2)) + pg(bookPage(g.team2, g.division)) + (started['eg:' + x.i] ? ' <span class="f">· started</span>' : '') +
+        mates.map(function (k) { return '<span class="mate">' + esc(k) + '</span>'; }).join('') + '</span></button>' +
+        '<button class="gstar" data-plan="' + x.i + '" aria-label="' + (inPlan ? 'Remove from my plan' : 'Add to my plan') + '" title="' + (inPlan ? 'In my plan' : 'Add to my plan') + '">' + (inPlan ? '★' : '☆') + '</button></div>';
+    }).join('') : '<div class="empty">' + (pick.mine === true ? 'Your plan is empty. Tap <b>All games</b>, then ☆ on the games you’ll watch.' : 'No games match.') + '</div>') + '</div>';
     html += '<p class="help">' + loader + '</p><p class="help">' + esc(E.name) + ' · ' + esc(E.location || '') + ' · ' + E.games.length + ' games, ' + E.teams.length + ' team rosters from the event book.' +
       (E.venues ? ' ' + esc(E.venues) : '') + '</p>';
     box.innerHTML = html;
     bindEventFile();
     $('pkDate').onchange = function () { pick.date = this.value; pick.mine = false; renderPicker(); };
-    box.querySelectorAll('[data-mine]').forEach(function (b) { b.onclick = function () { pick.mine = b.getAttribute('data-mine') === '1'; renderPicker(); }; });
+    box.querySelectorAll('[data-mine]').forEach(function (b) { b.onclick = function () { var v = b.getAttribute('data-mine'); pick.mine = v === '1' ? true : v === '0' ? false : v.slice(2); renderPicker(); }; });
+    box.querySelectorAll('[data-plan]').forEach(function (b) { b.onclick = function (e) {
+      e.stopPropagation(); ensurePlan(); var i = b.getAttribute('data-plan');
+      if (S.myPlan[i]) delete S.myPlan[i]; else S.myPlan[i] = { half: '' };
+      save(); renderPicker(); toast(S.myPlan[i] ? 'Added to your plan' : 'Removed from your plan');
+    }; });
     $('pkDiv').onchange = function () { pick.division = this.value; renderPicker(); };
     $('pkQ').oninput = function () { pick.q = this.value; var pos = this.selectionStart; renderPicker(); var el = $('pkQ'); el.focus(); el.setSelectionRange(pos, pos); };
   }
@@ -1328,6 +1360,10 @@
           if (setup) {
             // teammate setup file: backup link + the sender's checklist items
             if (setup.backupUrl && !S.backupUrl) { S.backupUrl = setup.backupUrl; $('backupUrl').value = setup.backupUrl; }
+            if (setup.from && setup.from !== S.scout) {
+              S.setupFrom = setup.from; if (!S.myPlan || !Object.keys(S.myPlan).length) S.myPlan = {};
+              S.matePlans = S.matePlans || {}; if (setup.plan) S.matePlans[setup.from] = setup.plan;
+            }
             if (setup.checklists && !S.checklistsEdited) { S.checklists = setup.checklists; S.checklistsEdited = !!setup.checklistsEdited; }
             save(); setTimeout(function () { toast('Set up from ' + (setup.from || 'your teammate') + '’s file' + (S.backupUrl ? ': live backup on' : '')); }, 2600);
           }
@@ -1827,6 +1863,37 @@
     e.preventDefault(); var n = parseInt($('bookPg').value, 10);
     S.bookPage = n > 0 ? n : null; S.bookSel = null; $('bookPg').blur(); save(); render();
   });
+  function renderSeen() {
+    var box = $('seenView'); if (!box || !$('seenBox').open) return;
+    if (!E) { box.innerHTML = '<p class="help">Load the event file first.</p>'; return; }
+    var teams = {}; // key: division|name
+    function T(name, div) { var k = div + '|' + name; return teams[k] || (teams[k] = { name: name, div: div, by: {}, plans: {} }); }
+    S.notes.forEach(function (n) {
+      var p = n.playerIds.length ? player(n.playerIds[0]) : null; if (!p) return;
+      var t = team(p.teamId); if (!t || t.name === '?') return;
+      var rec = T(t.name, t.division), who = n.scout || '—', b = rec.by[who] || (rec.by[who] = { notes: 0, players: {} });
+      b.notes++; b.players[p.id] = 1;
+    });
+    function addPlan(who, list) { (list || []).forEach(function (i) { var g = E.games[i]; if (!g) return;
+      [g.team1, g.team2].forEach(function (nm) { var r = T(nm, g.division); (r.plans[who] = r.plans[who] || []).push(g.time); }); }); }
+    addPlan(S.scout || 'me', planList());
+    Object.keys(S.matePlans || {}).forEach(function (k) { addPlan(k, S.matePlans[k]); });
+    var rows = Object.keys(teams).map(function (k) { return teams[k]; });
+    var unseen = rows.filter(function (r) { return !Object.keys(r.by).length; }), seen = rows.filter(function (r) { return Object.keys(r.by).length; });
+    function line(r) {
+      var who = Object.keys(r.by).map(function (k) { var b = r.by[k]; return '<b>' + esc(k) + '</b> ' + b.notes + ' note' + (b.notes === 1 ? '' : 's') + ' · ' + Object.keys(b.players).length + ' player' + (Object.keys(b.players).length === 1 ? '' : 's'); }).join(' &nbsp;|&nbsp; ');
+      var pl = Object.keys(r.plans).map(function (k) { return esc(k) + ' ' + r.plans[k].map(esc).join(', '); }).join('; ');
+      return '<div class="tr"><b>' + esc(shortTeam(r.name)) + '</b>' + pg(bookPage(r.name, r.div)) + '<span class="who">' + (who || 'No notes yet') + (pl ? ' · planned: ' + pl : '') + '</span></div>';
+    }
+    seen.sort(function (a, b) { return shortTeam(a.name).localeCompare(shortTeam(b.name)); });
+    unseen.sort(function (a, b) { return shortTeam(a.name).localeCompare(shortTeam(b.name)); });
+    var mates = Object.keys(S.mateMerged || {});
+    box.innerHTML = '<p class="help">' + (mates.length ? 'Teammate notes included as of: ' + mates.map(function (k) { return esc(k) + ' ' + new Date(S.mateMerged[k]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }).join(', ') + '. ' : '') +
+      'To include a teammate’s latest: they tap <b>Copy my notes</b>, you paste it under Two scouts. Your Google Sheet always has both.</p>' +
+      (unseen.length ? '<h3>Planned, no notes yet (' + unseen.length + ')</h3>' + unseen.map(line).join('') : '') +
+      '<h3>Seen (' + seen.length + ')</h3>' + (seen.length ? seen.map(line).join('') : '<p class="help">No notes yet.</p>');
+  }
+  $('seenBox').addEventListener('toggle', renderSeen);
   function boardCard(p, g) {
     var mine = S.notes.filter(function (n) { return n.gameId === g.id && n.playerIds.indexOf(p.id) >= 0; }).slice(-3);
     return '<div class="bcard"><button class="close" data-bpick="' + p.id + '" aria-label="Close">✕</button>' + playerCard(p) +
@@ -1896,7 +1963,7 @@
   }
   function render() {
     renderGate(); renderPause(); renderCloud();
-    renderChecklistEditor(); renderBook(); renderBoard();
+    renderChecklistEditor(); renderBook(); renderBoard(); renderSeen();
     if ($('scoutIn') && document.activeElement !== $('scoutIn')) $('scoutIn').value = S.scout || '';
     renderGameSel(); renderPeriods(); renderFeed(); renderPlayers();
     $('undoImport').hidden = !(S.lastImport && S.notes.some(function (n) { return n.importId === S.lastImport.id; }));
@@ -2059,7 +2126,7 @@
     var players = S.players.filter(function (p) { return p.hand || p.rating || p.follow || p.checkPos || (p.checks && Object.keys(p.checks).length); }).map(function (p) {
       var k = pkey(p); k.hand = p.hand || null; k.rating = p.rating || null; k.follow = !!p.follow; k.checkPos = p.checkPos || null; k.checks = p.checks || {}; return k;
     });
-    return JSON.stringify({ kind: 'scoutnotes-share', v: 1, scout: S.scout || '', event: E ? E.name : '', notes: notes, players: players });
+    return JSON.stringify({ kind: 'scoutnotes-share', v: 1, scout: S.scout || '', event: E ? E.name : '', plan: E ? planList() : [], notes: notes, players: players });
   }
   function ensureGameQuiet(key) {
     var g = S.games.find(function (x) { return x.eventKey === key; }); if (g) return g;
@@ -2108,12 +2175,15 @@
       have[id] = true;
     });
     save(); render();
+    if (d.scout && d.plan) { S.matePlans = S.matePlans || {}; S.matePlans[d.scout] = d.plan; }
+    if (d.scout) { S.mateMerged = S.mateMerged || {}; S.mateMerged[d.scout] = new Date().toISOString(); }
+    save(); render();
     return { added: added, conflicts: conflicts.length, scout: d.scout || 'teammate' };
   }
   $('setupMate').onclick = function () {
     if (!E) { toast('Load the event file first'); return; }
     var data = JSON.stringify({ kind: 'scoutnotes-setup', v: 1, from: S.scout || '', made: new Date().toISOString(), backupUrl: S.backupUrl || null,
-      checklists: S.checklists, checklistsEdited: !!S.checklistsEdited, event: E });
+      checklists: S.checklists, checklistsEdited: !!S.checklistsEdited, plan: planList(), event: E });
     var name = 'Scout-Notes-setup-from-' + (S.scout || 'me') + '.json', link = location.origin + location.pathname;
     var file = null; try { file = new File([data], name, { type: 'application/json' }); } catch (e) {}
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
