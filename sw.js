@@ -1,7 +1,7 @@
 /* Scout Notes service worker: keeps the app itself available with no signal.
  * Notes are never sent anywhere; they live in the browser's local storage.
  * Bump VERSION whenever index.html or router.js changes so phones pick up the update. */
-var VERSION = 'scout-notes-v6';
+var VERSION = 'scout-notes-v8';
 var FILES = ['./', 'index.html', 'router.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {

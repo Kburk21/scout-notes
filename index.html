@@ -189,6 +189,26 @@
   .brow.has { background: var(--chip); }
   .bnotes { margin: 2px 0 0 2.6em; font-size: 14px; display: grid; gap: 3px; }
   .bnotes .when { opacity: .65; font-size: 12px; }
+  .gate { position: fixed; inset: 0; z-index: 60; background: var(--bg); display: none; align-items: center; justify-content: center; padding: 20px; }
+  .gate.show { display: flex; }
+  .gate > div { width: min(380px, 100%); text-align: center; }
+  .gate h2 { font-size: 26px; margin: 0 0 6px; }
+  .gate input { width: 100%; font-size: 32px; font-weight: 800; text-align: center; letter-spacing: 4px; text-transform: uppercase; padding: 12px; margin: 14px 0;
+    border: 2px solid var(--ink); border-radius: 12px; background: var(--panel); color: var(--ink); }
+  .gate button { width: 100%; min-height: 52px; font-size: 18px; }
+  .me { font-size: 13px; font-weight: 800; border: 2px solid var(--ink); border-radius: 6px; padding: 2px 8px; background: none; color: var(--ink); }
+  .pausebtn { min-height: 44px; font-weight: 700; }
+  .pausebtn.on { background: var(--live); color: #fff; border-color: var(--live); }
+  .paused-bar { background: var(--live); color: #fff; font-weight: 700; text-align: center; padding: 8px; border-radius: 8px; margin: 6px 0; }
+  .aside { border: 1px dashed var(--line); border-radius: 10px; padding: 6px 8px; margin-bottom: 10px; }
+  .aside summary { cursor: pointer; font-size: 14px; }
+  .aside .ai { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .aside .ai .why { display: block; font-size: 11px; opacity: .65; }
+  .aside .ai button { min-height: 36px; font-size: 12px; }
+  .cloud { font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; background: none; color: var(--ink); white-space: nowrap; }
+  .cloud.ok { border-color: var(--plus); color: var(--plus); }
+  .cloud.wait { border-color: var(--warn-line); }
+  .cloud.err { border-color: var(--minus); color: var(--minus); }
   /* phone: keep last so it overrides the rules above */
   @media (max-width: 600px) {
     .wrap { padding-left: calc(10px + env(safe-area-inset-left)); padding-right: calc(10px + env(safe-area-inset-right)); }
@@ -203,11 +223,20 @@
 </style>
 </head>
 <body>
+<div class="gate" id="gate" role="dialog" aria-modal="true"><div>
+  <h2>Who’s scouting?</h2>
+  <p class="help">Your initials go on every note, so two scouts’ notes stay separate (e.g. KB, JT).</p>
+  <form id="gateForm" autocomplete="off"><input id="gateIn" maxlength="4" placeholder="KB" autocapitalize="characters" aria-label="Your initials">
+  <button class="primary" type="submit">Start scouting</button></form>
+</div></div>
+
 <div class="wrap">
   <header>
     <h1>Scout Notes</h1>
     <span class="help" id="eventLabel"></span>
     <span class="spacer"></span>
+    <button class="cloud" id="cloudBtn" title="Live backup status"></button>
+    <button class="me" id="meBtn" title="Change your initials"></button>
     <div class="period" id="periodBtns"></div>
   </header>
 
@@ -249,9 +278,11 @@
     <button class="mic" id="micBtn" aria-pressed="false" title="Start / stop listening (space bar)">Start</button>
     <div>
       <div class="live" id="live"><span class="hint">Lead with team + number: “White 12, great split dodge, finished low to high.”</span></div>
+      <div id="pausedBar"></div>
       <form class="typed" id="typedForm" autocomplete="off">
         <input id="typed" placeholder="…or type / keyboard-dictate a note" aria-label="Type a note" enterkeyhint="send" autocapitalize="off">
         <button type="submit">Add</button>
+        <button type="button" class="pausebtn" id="pauseBtn" title="Pause note-taking while someone talks to you">Pause</button>
       </form>
     </div>
   </div>
@@ -300,6 +331,16 @@
         <button id="copySheet" class="primary" title="Copy one row per player, in the Google Sheet's columns">Copy for Sheet</button>
       </h2>
       <div id="players"></div>
+      <details style="margin-top:12px" id="backupBox">
+        <summary><b>Backup</b> <span class="help" id="backupSum"></span></summary>
+        <p class="help">Notes are saved on this phone instantly. Two extra safety nets:</p>
+        <label for="backupUrl"><b>1. Live backup to your Google Sheet</b> (paste the web-app link from the sheet's Apps Script)</label>
+        <input id="backupUrl" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)">
+        <div class="row" style="margin-top:6px"><button id="backupTest">Test link</button><button id="backupNow" class="primary">Send now</button><span class="help" id="backupMsg"></span></div>
+        <p style="margin:12px 0 4px"><b>2. Backup file</b> <span class="help">(the whole weekend: games, notes, checklists)</span></p>
+        <div class="row"><button id="fileBackup">Save backup file</button>
+          <label class="filebtn">Restore from file<input type="file" id="fileRestore" accept=".json,application/json,text/plain" hidden></label></div>
+      </details>
       <div class="row" style="margin-top:12px">
         <button id="deleteGame">Delete this game</button>
         <button id="wipe">Erase everything</button>
@@ -972,7 +1013,7 @@
   function blank() {
     return { version: 2, teams: {}, players: [], games: [], currentGameId: null, notes: [], period: 'Q1',
       lastPlayerId: null, lastTeamId: null, filter: null, view: 'game', lastImport: null,
-      checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)), checklistsEdited: false, scout: '' };
+      checklists: JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)), checklistsEdited: false, scout: '', aside: [], paused: false, carry: null };
   }
   function migrate(old) {
     if (!old) return blank();
@@ -997,7 +1038,96 @@
   var S;
   try { S = migrate(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = blank(); }
   if (!S.checklists) S.checklists = JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS));
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save in this browser'); } }
+  function save() {
+    try { queueSync(); } catch (e) { /* never block saving */ }
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Could not save in this browser'); }
+    scheduleFlush();
+  }
+  // ---------- live backup (Google Sheet via the sheet's Apps Script web app) ----------
+  // Works by diffing: what the sheet should show vs what was already sent. Covers adds, edits, deletes, moves, checklists.
+  function pKey(p) { return p.teamId + '#' + (p.number == null ? '' : p.number) + '|' + (p.last || ''); }
+  function pSnap(p) {
+    var pos = p.position || (checklistKey(p) ? POS_NAMES[checklistKey(p)] : '');
+    return { key: pKey(p), first: p.first || '', last: p.last || '', position: pos, school: p.school || '', club: shortTeam(team(p.teamId).name),
+      region: sheetRegion(team(p.teamId).name), rank: p.rating || '', label: '#' + (p.number == null ? '?' : p.number) + ' ' + [p.first, p.last].filter(Boolean).join(' ') + ' (' + shortTeam(team(p.teamId).name) + ')' };
+  }
+  function profileLine(p) {
+    var bits = [];
+    if (p.number != null) bits.push('#' + p.number);
+    if (p.grad) bits.push('Class of ' + p.grad);
+    if (p.hand) bits.push('Hand ' + p.hand);
+    if (p.rating) bits.push('Rating ' + p.rating);
+    var cl = checklistFor(p), ch = p.checks || {};
+    if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' ' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ': ' +
+      cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? 'Y' : ch[l] === 'n' ? 'N' : '-'); }).join(', '));
+    var answered = cl.length && Object.keys(ch).length;
+    return p.hand || p.rating || answered ? 'Profile: ' + bits.join(' · ') : '';
+  }
+  function desired() {
+    var want = {};
+    S.notes.forEach(function (n) {
+      var p = n.playerIds.length ? player(n.playerIds[0]) : null; if (!p) return;
+      var g = gameById(n.gameId), opp = g ? g.teamIds.filter(function (t) { return t !== p.teamId; })[0] : null;
+      want[n.id] = { key: pKey(p), pid: p.id, scout: n.scout || '', game: [g && g.time, opp && 'vs ' + shortTeam(team(opp).name)].filter(Boolean).join(' '),
+        text: (n.starred ? '★ ' : '') + n.text };
+    });
+    S.players.forEach(function (p) {
+      var line = profileLine(p); if (!line) return;
+      want['profile-' + (S.scout || 'me') + '-' + p.id] = { key: pKey(p), pid: p.id, scout: S.scout || '', game: '', text: line };
+    });
+    return want;
+  }
+  function sig(w) { return w.key + '\u0001' + w.scout + '\u0001' + w.game + '\u0001' + w.text + '\u0001' + JSON.stringify(pSnap(player(w.pid) || {})); }
+  function queueSync() {
+    if (!S.backupUrl) return;
+    S.synced = S.synced || {}; S.outbox = S.outbox || []; S.evSeq = S.evSeq || 0;
+    var want = desired(), have = S.synced;
+    Object.keys(want).forEach(function (id) {
+      var w = want[id], sg = sig(w), h = have[id];
+      if (h && h.sig === sg) return;
+      if (h && h.key !== w.key) S.outbox.push({ eid: id + '|' + (++S.evSeq), action: 'delete', key: h.key, scout: w.scout, game: '', text: '' });
+      var p = player(w.pid);
+      S.outbox.push({ eid: id + '|' + (++S.evSeq), action: h ? 'edit' : 'add', key: w.key, scout: w.scout, game: w.game, text: w.text, player: p ? pSnap(p) : null });
+      have[id] = { key: w.key, sig: sg };
+    });
+    Object.keys(have).forEach(function (id) {
+      if (want[id]) return;
+      S.outbox.push({ eid: id + '|' + (++S.evSeq), action: 'delete', key: have[id].key, scout: '', game: '', text: '' });
+      delete have[id];
+    });
+  }
+  var flushTimer = null, flushing = false;
+  function scheduleFlush(ms) { if (!S.backupUrl) return; clearTimeout(flushTimer); flushTimer = setTimeout(flush, ms == null ? 1500 : ms); renderCloud(); }
+  function flush() {
+    if (!S.backupUrl || flushing || !(S.outbox || []).length) { renderCloud(); return; }
+    if (navigator.onLine === false) { S.backupErr = 'offline'; renderCloud(); scheduleFlush(20000); return; }
+    flushing = true;
+    var batch = S.outbox.slice(0, 40);
+    fetch(S.backupUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ events: batch }) })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error(res && res.error || 'no ok');
+        var sent = {}; batch.forEach(function (e) { sent[e.eid] = true; });
+        S.outbox = S.outbox.filter(function (e) { return !sent[e.eid]; });
+        S.backupOk = new Date().toISOString(); S.backupErr = null;
+        try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+        flushing = false; renderCloud();
+        if (S.outbox.length) scheduleFlush(300);
+      })
+      .catch(function (err) {
+        flushing = false; S.backupErr = String(err && err.message || err).slice(0, 80); renderCloud(); scheduleFlush(20000);
+      });
+  }
+  function renderCloud() {
+    var b = $('cloudBtn'); if (!b) return;
+    var n = (S.outbox || []).length;
+    if (!S.backupUrl) { b.className = 'cloud'; b.textContent = '☁ off'; }
+    else if (n && S.backupErr) { b.className = 'cloud err'; b.textContent = '☁ ' + n + ' waiting'; }
+    else if (n) { b.className = 'cloud wait'; b.textContent = '☁ sending ' + n; }
+    else { b.className = 'cloud ok'; b.textContent = '☁ ' + (S.backupOk ? new Date(S.backupOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'on'); }
+    var sum = $('backupSum');
+    if (sum) sum.textContent = !S.backupUrl ? '(live backup off)' : n ? '(' + n + ' waiting' + (S.backupErr ? ': ' + S.backupErr : '') + ')' : '(all sent' + (S.backupOk ? ' ' + new Date(S.backupOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + ')';
+  }
 
   function game() { return S.games.find(function (g) { return g.id === S.currentGameId; }) || null; }
   function team(id) { return S.teams[id] || { id: id, name: '?' }; }
@@ -1203,9 +1333,48 @@
   $('customCreate').onclick = startCustomGame;
 
   // ---------- routing ----------
+  // ---------- chatter filter ----------
+  // follow-on sentences (no team + number) only stick to the last player for a short while;
+  // everything else without a player goes to the "Set aside" pile instead of your notes.
+  var CARRY = { voice: { secs: 12, max: 4 }, typed: { secs: 90, max: 6 }, dictated: { secs: 90, max: 3 }, import: { secs: 0, max: 3 } };
+  var CMD_RE = /\b(?:(pause|stop|hold) (?:notes?|scouting|recording)|(off the record)|(resume|restart|start|back on) (?:notes?|scouting|recording)|(on the record))\b[.,!]?/i;
+  // does a follow-on sentence sound like a scouting note, or like conversation?
+  var TALKY = /\b(you|your|you're|ya|coach|hey|hi|hello|guys|how are|how's|how have|long time|weather|hotel|staying|parking|lunch|dinner|traffic|flight|drive|weekend|kids?'? (school|team)|my (son|kid|daughter|nephew|wife))\b/i;
+  var SCOUTY = /\b(he|his|him|she|her|lefty|righty|stick|feet|footwork|hands|hips|speed|fast|quick|runs?|ran|athletic|size|big|strong|tall|motor|effort|hustle|iq|vision|shot|shoots?|shooting|scor\w*|finish\w*|pass\w*|feed\w*|catch\w*|dodg\w*|slid\w*|check\w*|hit|crease|ball|gbs?|ground ?balls?|clear\w*|ride\w*|turnover|takeaway|save|saves|goalie|faceoff|wing|transition|approach|defen\w*|offen\w*|play|plays|played|rating|yes|no)\b/i;
+  function soundsLikeNote(plan) {
+    if (TALKY.test(plan.text)) return false;
+    if ((plan.tags && plan.tags.length) || SCOUTY.test(plan.text)) return true;
+    return plan.tone === 'plus' || plan.tone === 'minus' ? plan.text.split(/\s+/).length <= 4 : false;
+  }
+  function setAside(text, reason, source, carryId) {
+    var g = game();
+    S.aside = S.aside || [];
+    S.aside.push({ id: uid(), gameId: g ? g.id : null, ts: new Date().toISOString(), text: text, reason: reason, source: source, carryId: carryId || null, importId: currentImportId || null });
+    if (S.aside.length > 300) S.aside = S.aside.slice(-300);
+  }
+  function setPaused(on, quiet) {
+    S.paused = !!on; S.carry = null;
+    if (!quiet) toast(on ? 'Paused: nothing is saved until you resume' : 'Note-taking resumed');
+  }
+  // runs fn on the parts of text that are "on the record"; pause/resume commands can sit anywhere in the text
+  function eachLive(text, fn) {
+    var m = text.match(CMD_RE);
+    if (!m) { if (!S.paused && text.trim()) fn(text.trim()); return; }
+    var before = text.slice(0, m.index).replace(/[\s,;:-]+$/, ''), after = text.slice(m.index + m[0].length).replace(/^[\s.,;:!-]+/, '');
+    if (before) eachLive(before, fn);
+    setPaused(!!(m[1] || m[2]), true);
+    toast(S.paused ? 'Paused: nothing is saved until you resume' : 'Note-taking resumed');
+    if (after) eachLive(after, fn);
+  }
+  var currentImportId = null;
   function handleUtterance(text, source) {
     if (!game()) { toast('Pick a game first'); $('picker').open = true; renderPicker(); return; }
-    R.split(text, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), source); });
+    // a long keyboard-dictated chunk is read sentence by sentence, like a transcript
+    var sentences = source === 'typed' ? R.splitTranscript(text, routerState()) : [text];
+    if (sentences.length > 1) source = 'dictated';
+    sentences.forEach(function (u) {
+      eachLive(u, function (live) { R.split(live, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), source); }); });
+    });
     save(); render();
   }
   function gameNotes(gid) { return S.notes.filter(function (n) { return n.gameId === gid; }); }
@@ -1225,6 +1394,16 @@
         if (last) { last.starred = true; last.playerIds.forEach(function (id) { var p = player(id); if (p) p.follow = true; }); toast('Starred the last note'); }
       } else if (c.type === 'period') { S.period = c.value; toast('Period: ' + c.value); }
       return;
+    }
+    // chatter filter: decide whether a sentence without a team + number is a note at all
+    var now = Date.now(), rule = CARRY[CARRY[source] ? source : 'typed'];
+    if (plan.matchedBy === 'carried over from last note') {
+      var c = S.carry, fresh = c && c.playerId === plan.playerIds[0] && c.count < rule.max && (!rule.secs || now - c.at <= rule.secs * 1000);
+      if (!fresh) { setAside(plan.text, c && c.count >= rule.max ? 'too many sentences after the last player' : 'said too long after the last player', source, plan.playerIds[0]); return; }
+      if (source !== 'typed' && !soundsLikeNote(plan)) { setAside(plan.text, 'sounds like conversation, not a note', source, plan.playerIds[0]); return; }
+      c.count++; c.at = now;
+    } else if (!plan.playerIds.length && !plan.newPlayers.length && source !== 'typed') {
+      setAside(plan.text, plan.ambiguous ? 'unclear player' : 'no team + number', source, null); return;
     }
     var ids = plan.playerIds.slice(), suggest = null;
     plan.newPlayers.forEach(function (np) {
@@ -1262,6 +1441,7 @@
       var ans = labels.length ? R.parseChecks(plan.text, labels) : null;
       if (ans) { target.checks = Object.assign(target.checks || {}, ans); note.checks = ans; }
     }
+    if (ids.length && plan.matchedBy !== 'carried over from last note') S.carry = { playerId: ids[0], at: now, count: 0 };
     if (ids.length) {
       S.lastPlayerId = ids[0];
       var p0 = player(ids[0]); if (p0) S.lastTeamId = p0.teamId;
@@ -1303,20 +1483,27 @@
     var before = S.notes.length, beforePlayers = S.players.map(function (p) { return p.id; });
     var ctx = { lastPlayerId: S.lastPlayerId, lastTeamId: S.lastTeamId, period: S.period };
     S.lastPlayerId = null; S.lastTeamId = null; S.period = '';
-    var importId = uid();
-    pieces.forEach(function (u) { R.split(u, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), 'import'); }); });
+    var importId = uid(), wasPaused = S.paused, asideBefore = (S.aside || []).length;
+    S.paused = false; S.carry = null; currentImportId = importId;
+    pieces.forEach(function (u) {
+      eachLive(u, function (live) { R.split(live, routerState()).forEach(function (piece) { applyPlan(R.route(piece, routerState()), 'import'); }); });
+    });
+    currentImportId = null; S.paused = wasPaused;
+    var asideN = (S.aside || []).length - asideBefore;
     var added = S.notes.slice(before);
     added.forEach(function (n) { n.importId = importId; });
     if (!S.period) S.period = ctx.period;
     S.lastImport = { id: importId, players: beforePlayers, ctx: ctx };
     var needs = added.filter(function (n) { return !n.playerIds.length || n.suggest; }).length;
-    $('importMsg').textContent = 'Imported ' + added.length + ' notes into ' + gameLabel(game()) + (needs ? '; ' + needs + ' need a player (yellow).' : '.');
+    $('importMsg').textContent = 'Imported ' + added.length + ' notes into ' + gameLabel(game()) + (needs ? '; ' + needs + ' need a player (yellow)' : '') +
+      (asideN > 0 ? '; ' + asideN + ' line' + (asideN === 1 ? '' : 's') + ' set aside (check “Set aside” above the notes).' : '.');
     $('importText').value = '';
     save(); render();
   };
   $('undoImport').onclick = function () {
     var li = S.lastImport; if (!li) return;
     S.notes = S.notes.filter(function (n) { return n.importId !== li.id; });
+    S.aside = (S.aside || []).filter(function (a) { return a.importId !== li.id; });
     S.players = S.players.filter(function (p) { return li.players.indexOf(p.id) >= 0 || p.first || p.last; });
     S.lastPlayerId = li.ctx.lastPlayerId; S.lastTeamId = li.ctx.lastTeamId; S.period = li.ctx.period;
     S.lastImport = null; prune();
@@ -1417,7 +1604,7 @@
     $('feedTitle').textContent = fp ? playerLabel(fp) + ' · all games' : (S.view === 'all' ? 'All notes (' + S.notes.length + ')' : 'Notes (' + notes.length + ')');
     $('clearFilter').hidden = !fp;
     var g0 = game(), onBoard = fp && g0 && g0.teamIds.indexOf(fp.teamId) >= 0;
-    var card = fp && !onBoard ? playerCard(fp) : '';
+    var card = (fp && !onBoard ? playerCard(fp) : '') + asideBox();
     if (!notes.length) { $('feed').innerHTML = card + '<div class="empty">' + (fp ? 'No notes for this player yet.' : g ? 'Nothing yet. Talk, type, or import a transcript.' : 'Pick a game to start.') + '</div>'; return; }
     var showGame = fp || S.view === 'all';
     $('feed').innerHTML = card + notes.map(function (n) {
@@ -1452,6 +1639,27 @@
     }).join('');
   }
 
+  function asideBox() {
+    var g = game(); if (!g) return '';
+    var items = (S.aside || []).filter(function (a) { return a.gameId === g.id; });
+    if (!items.length) return '';
+    return '<details class="aside"' + (S.asideOpen ? ' open' : '') + ' id="asideBox"><summary><b>Set aside (' + items.length + ')</b>: not saved as notes. Tap Keep if one was a real note.</summary>' +
+      items.slice().reverse().map(function (a) {
+        var cp = a.carryId ? player(a.carryId) : null;
+        return '<div class="ai"><span>' + esc(a.text) + '<span class="why">' + esc(a.reason) + ' · ' + new Date(a.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</span></span>' +
+          '<button data-keep-aside="' + a.id + '">' + (cp ? 'Keep for #' + esc(cp.number) : 'Keep') + '</button><button data-drop-aside="' + a.id + '" aria-label="Delete">✕</button></div>';
+      }).join('') + '<div class="row" style="margin-top:6px"><button data-drop-aside="all">Clear all</button></div></details>';
+  }
+  function keepAside(id) {
+    var a = (S.aside || []).find(function (x) { return x.id === id; }); if (!a) return;
+    var plan = R.route(a.text, routerState());
+    var ids = plan && plan.playerIds.length && plan.matchedBy !== 'carried over from last note' ? plan.playerIds : (a.carryId ? [a.carryId] : []);
+    S.notes.push({ id: uid(), gameId: a.gameId, ts: a.ts, period: S.period, text: a.text, playerIds: ids, ambiguous: null, by: 'kept from set-aside',
+      confidence: ids.length ? 'high' : 'low', suggest: null, tags: plan ? plan.tags : [], tone: plan ? plan.tone : null, rating: plan ? plan.rating : null,
+      starred: false, source: a.source, scout: S.scout || '' });
+    S.aside = S.aside.filter(function (x) { return x.id !== id; });
+    save(); render(); toast(ids.length ? 'Kept as a note' : 'Kept: pick the player on the yellow note');
+  }
   function playerCard(p) {
     var key = checklistKey(p), labels = checklistFor(p), ch = p.checks || {};
     var nm = [p.first, p.last].filter(Boolean).join(' ') || 'Name unknown';
@@ -1544,8 +1752,7 @@
   function renderBoard() {
     var g = game(); if (!g) { $('board').innerHTML = ''; return; }
     var sel = S.filter ? player(S.filter) : null;
-    $('board').innerHTML = (S.scout ? '' : '<div class="scoutrow"><label for="scoutIn2" style="margin:0">Your initials (stamped on every note)</label><input id="scoutIn2" data-scout="1" maxlength="4" placeholder="KB"></div>') +
-      g.teamIds.map(function (tid) {
+    $('board').innerHTML = g.teamIds.map(function (tid) {
       var ps = S.players.filter(function (p) { return p.teamId === tid; })
         .sort(function (a, b) { return (a.number == null ? 999 : a.number) - (b.number == null ? 999 : b.number); });
       if (!ps.length) return '';
@@ -1614,7 +1821,70 @@
     return '<div class="bcard"><button class="close" data-bpick="' + p.id + '" aria-label="Close">✕</button>' + playerCard(p) +
       (mine.length ? '<div class="recent">' + mine.map(function (n) { return '<div>' + (n.scout ? '<span class="sc">' + esc(n.scout) + '</span>' : '') + esc(n.text) + '</div>'; }).join('') + '</div>' : '') + '</div>';
   }
+  document.addEventListener('toggle', function (e) { if (e.target.id === 'asideBox') S.asideOpen = e.target.open; }, true);
+  // ask the browser not to clear this app's storage on its own
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+  $('backupUrl').value = S.backupUrl || '';
+  $('backupUrl').addEventListener('change', function () {
+    var v = this.value.trim();
+    if (v && !/^https:\/\/script\.google(usercontent)?\.com\//.test(v)) { toast('That isn’t a Google Apps Script link'); return; }
+    S.backupUrl = v || null; S.backupErr = null;
+    if (!v) { S.outbox = []; S.synced = {}; }
+    save(); render(); if (v) { toast('Live backup on: sending everything so far'); scheduleFlush(100); }
+  });
+  $('backupTest').onclick = function () {
+    var v = $('backupUrl').value.trim(); if (!v) return toast('Paste the link first');
+    $('backupMsg').textContent = 'Testing…';
+    fetch(v).then(function (r) { return r.json(); }).then(function (j) { $('backupMsg').textContent = j && j.ok ? 'Link works ✓' : 'Unexpected answer'; })
+      .catch(function () { $('backupMsg').textContent = 'Could not reach it: check the link and that access is “Anyone”'; });
+  };
+  $('backupNow').onclick = function () { if (!S.backupUrl) return toast('Paste the link first'); S.backupErr = null; flush(); };
+  window.addEventListener('online', function () { scheduleFlush(500); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') scheduleFlush(500); else if (S.backupUrl && (S.outbox || []).length) flush(); });
+  setInterval(function () { if (S.backupUrl && (S.outbox || []).length && !flushing) flush(); }, 30000);
+  $('cloudBtn').onclick = function () { $('backupBox').open = true; $('backupBox').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  $('fileBackup').onclick = function () {
+    var name = 'scout-notes-backup-' + (S.scout || 'me') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+    download(name, JSON.stringify({ kind: 'scoutnotes-backup', v: 1, saved: new Date().toISOString(), state: S }), 'application/json');
+  };
+  $('fileRestore').onchange = function () {
+    var f = this.files[0]; if (!f) return; var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var d = JSON.parse(rd.result); if (!d || d.kind !== 'scoutnotes-backup' || !d.state) throw 0;
+        ask('Replace everything on this phone with the backup from ' + new Date(d.saved).toLocaleString() + ' (' + d.state.notes.length + ' notes)?', null, function () {
+          var keepUrl = S.backupUrl; S = migrate(d.state); if (!S.backupUrl) S.backupUrl = keepUrl; save(); render(); toast('Backup restored');
+        });
+      } catch (e) { toast('That isn’t a Scout Notes backup file'); }
+    };
+    rd.readAsText(f); this.value = '';
+  };
+  function renderGate() {
+    var show = !S.scout;
+    $('gate').classList.toggle('show', show);
+    $('meBtn').textContent = S.scout || '??';
+    if (show && document.activeElement !== $('gateIn')) setTimeout(function () { $('gateIn').focus(); }, 50);
+  }
+  $('gateForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('gateIn').value.replace(/[^a-z]/gi, '').toUpperCase().slice(0, 4);
+    if (v.length < 2) { toast('Enter 2–4 letters, e.g. KB'); return; }
+    S.scout = v; save(); render(); toast('Scouting as ' + v);
+  });
+  $('meBtn').onclick = function () {
+    ask('Your initials (stamped on every new note)', S.scout || '', function (v) {
+      v = String(v).replace(/[^a-z]/gi, '').toUpperCase().slice(0, 4); if (v.length < 2) return toast('Enter 2–4 letters');
+      S.scout = v; save(); render(); toast('Scouting as ' + v);
+    });
+  };
+  $('pauseBtn').onclick = function () { setPaused(!S.paused); save(); render(); };
+  function renderPause() {
+    $('pauseBtn').classList.toggle('on', !!S.paused);
+    $('pauseBtn').textContent = S.paused ? 'Resume' : 'Pause';
+    $('pausedBar').innerHTML = S.paused ? '<div class="paused-bar">Paused: nothing you say is saved. Tap Resume or say “resume notes”.</div>' : '';
+  }
   function render() {
+    renderGate(); renderPause(); renderCloud();
     renderChecklistEditor(); renderBook(); renderBoard();
     if ($('scoutIn') && document.activeElement !== $('scoutIn')) $('scoutIn').value = S.scout || '';
     renderGameSel(); renderPeriods(); renderFeed(); renderPlayers();
@@ -1624,9 +1894,11 @@
 
   // ---------- clicks ----------
   document.addEventListener('click', function (e) {
-    var el = e.target.closest('[data-bkp],[data-bookclose],[data-bpick],[data-hand],[data-chk],[data-rate],[data-eg],[data-fix],[data-keep],[data-star],[data-edit],[data-del],[data-editp],[data-follow],[data-more],[data-view],[data-pick]');
+    var el = e.target.closest('[data-keep-aside],[data-drop-aside],[data-bkp],[data-bookclose],[data-bpick],[data-hand],[data-chk],[data-rate],[data-eg],[data-fix],[data-keep],[data-star],[data-edit],[data-del],[data-editp],[data-follow],[data-more],[data-view],[data-pick]');
     if (!el) return;
     var d = el.dataset;
+    if (d.keepAside) { keepAside(d.keepAside); return; }
+    if (d.dropAside) { var g1 = game(); S.aside = (S.aside || []).filter(function (x) { return d.dropAside === 'all' ? x.gameId !== (g1 && g1.id) : x.id !== d.dropAside; }); save(); render(); return; }
     if (d.bookclose) { S.bookPage = null; S.bookSel = null; $('bookPg').value = ''; save(); render(); return; }
     if (d.bkp) { if (e.target.closest('.bcard')) return; S.bookSel = S.bookSel === d.bkp ? null : d.bkp; save(); render(); return; }
     if (d.bpick) { S.filter = S.filter === d.bpick ? null : d.bpick; save(); render(); return; }
@@ -1857,7 +2129,7 @@
   render();
   if (!game()) { $('picker').open = true; renderPicker(); }
   // test hook
-  window.__scout = { sheetTSV: sheetTSV, shareJSON: shareJSON, addShared: addShared, state: function () { return S; }, startEventGame: startEventGame, report: report, csv: csv };
+  window.__scout = { say: function (t, src) { handleUtterance(t, src || "voice"); }, sheetTSV: sheetTSV, shareJSON: shareJSON, addShared: addShared, state: function () { return S; }, startEventGame: startEventGame, report: report, csv: csv };
 })();
 </script>
 <div class="dlg" id="dlg" role="dialog" aria-modal="true"><div><p id="dlgMsg"></p><input id="dlgIn"><div class="row"><button id="dlgNo">Cancel</button><button id="dlgOk" class="primary">OK</button></div></div></div>
