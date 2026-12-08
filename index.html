@@ -137,6 +137,10 @@
   .chk button { min-width: 44px; padding: 6px 0; font-weight: 700; }
   .chk button.y.on { background: var(--plus); color: #fff; border-color: var(--plus); }
   .chk button.n.on { background: var(--minus); color: #fff; border-color: var(--minus); }
+  .chk.s5 { grid-template-columns: minmax(0, 1fr) repeat(5, auto); gap: 4px; }
+  .chk.s5 button { min-width: 36px; }
+  .chk.s5 button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .mini .s { font-weight: 700; color: var(--ink); }
   .mini { font-size: 12px; letter-spacing: 1px; white-space: nowrap; }
   .mini .y { color: var(--plus); } .mini .n { color: var(--minus); } .mini .u { color: var(--line); }
   .hand { font-size: 11px; font-weight: 700; border-radius: 4px; padding: 0 4px; margin-left: 4px; background: var(--chip); vertical-align: 1px; }
@@ -215,6 +219,13 @@
   .seen h3 { font-size: 13px; text-transform: none; margin: 10px 0 4px; }
   .seen .tr { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .seen .tr .who { display: block; font-size: 13px; opacity: .85; }
+  .prog .row2 { display: flex; gap: 4px; align-items: center; margin: 4px 0; }
+  .prog .row2 input { flex: 1; min-width: 0; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+  .prog .row2 button { min-height: 40px; min-width: 40px; padding: 0 8px; }
+  .prog .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+  .prog .chips button { min-height: 36px; padding: 2px 10px; font-size: 14px; }
+  .prog .chips button.on { background: var(--ink); color: var(--bg, #fff); border-color: var(--ink); }
+  .prog .num { width: 1.4em; text-align: right; font-weight: 700; }
   .auto label.ck { display: inline-flex; align-items: center; gap: 4px; margin: 0 10px 6px 0; font-size: 14px; }
   .auto .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
   .auto .chips button { min-height: 34px; padding: 2px 9px; font-size: 13px; }
@@ -320,6 +331,10 @@
       <span class="help" id="importMsg"></span>
     </div>
   </details>
+  <details class="panel prog" id="progBox">
+    <summary id="progSum">Program checklists: what your staff grades at each position</summary>
+    <div id="progView"></div>
+  </details>
   <details class="panel auto" id="autoBox">
     <summary>Auto plan: build a schedule from what you care about</summary>
     <div id="autoView"></div>
@@ -371,13 +386,8 @@
         <button id="deleteGame">Delete this game</button>
         <button id="wipe">Erase everything</button>
       </div>
-      <details style="margin-top:12px" id="clBox">
-        <summary class="help" style="cursor:pointer">Position checklists (edit your five)</summary>
-        <p class="help" id="clNote"></p>
-        <div class="cl-edit" id="clEdit"></div>
-        <button id="clReset" class="more">Reset to the drafts</button>
-      </details>
-      <p class="help" style="margin-top:12px">App version 12</p>
+      <p class="help" style="margin-top:12px">Position checklists are set for the whole program: see <b>Program checklists</b> on the main screen.</p>
+      <p class="help" style="margin-top:12px">App version 14</p>
       <details style="margin-top:12px">
         <summary class="help" style="cursor:pointer">Voice commands</summary>
         <ul class="help">
@@ -388,7 +398,7 @@
           <li><code>second quarter</code>, <code>halftime</code>, <code>overtime</code>: sets the period</li>
           <li><code>rating four</code> anywhere in a note: 1–5 rating for that player</li>
           <li>Hand: <code>lefty</code> / <code>righty</code>, <code>left usable right</code>, <code>right usable left</code>, <code>two handed</code></li>
-          <li>Checklist: <code>checklist yes yes no yes no</code> or <code>footwork yes</code></li>
+          <li>Checklist: <code>checklist yes yes no yes no</code> or <code>footwork yes</code>; on a 1–5 program: <code>checklist 4 3 5 2 4</code> or <code>footwork 4</code></li>
           <li>Several players in one breath: start each with <code>and</code> / <code>then</code> + team + number</li>
         </ul>
       </details>
@@ -907,6 +917,7 @@
   function labelKeys(label) {
     var all = normalize(label).split(' ').filter(Boolean);
     var w = all.filter(function (x) { return x.length > 2 && !/^(and|the|with|for|off)$/.test(x); });
+    if (!w.length) w = all.filter(function (x) { return !/^(and|&)$/.test(x); }); // short labels like "IQ" 
     // key word + how many of the label's words follow it ("ground balls" -> skip "balls")
     return w.length ? [{ key: w[0], rest: all.slice(all.indexOf(w[0]) + 1).filter(function (x) { return !/^(and|&)$/.test(x); }) }] : [];
   }
@@ -917,8 +928,30 @@
    *  - by name:  "footwork yes", "approach no", "yes on footwork"
    * labels: the player's checklist items in order. Returns { label: 'y'|'n' } or null.
    */
-  function parseChecks(text, labels) {
+  // 1-5 scale: "checklist 4 3 5 2", "footwork 4", "footwork is a four", "4 on footwork"
+  var NUMW = { one: '1', two: '2', three: '3', four: '4', five: '5' };
+  function scaleVal(w) { return /^[1-5]$/.test(w || '') ? w : (NUMW[w] || null); }
+  function parseScale(text, labels) {
+    var t = normalize(text).replace(/(\d)\s*\/\s*5\b/g, '$1').split(' '), out = {}, found = false, start = -1;
+    for (var i = 0; i < t.length; i++) if (/^(checklist|checks)$/.test(t[i]) || (t[i] === 'check' && t[i + 1] === 'list')) { start = i + (t[i] === 'check' ? 2 : 1); break; }
+    if (start >= 0) { var k = start, n = 0; while (k < t.length && scaleVal(t[k]) && n < labels.length) { out[labels[n]] = scaleVal(t[k]); n++; k++; found = true; } }
+    labels.forEach(function (label) {
+      labelKeys(label).forEach(function (lk) {
+        for (var i = 0; i < t.length; i++) {
+          if (t[i] !== lk.key && !(lk.key.length >= 5 && t[i].length >= 4 && levenshtein(t[i], lk.key) <= 1)) continue;
+          var k = i + 1, hops = 0;
+          lk.rest.forEach(function (w) { if (t[k] === w || (t[k] && w.length >= 4 && levenshtein(t[k], w) <= 1)) k++; });
+          while (k < t.length && SKIP.test(t[k]) && hops < 2) { k++; hops++; }
+          if (scaleVal(t[k])) { out[label] = scaleVal(t[k]); found = true; }
+          else if (t[i - 1] === 'on' && scaleVal(t[i - 2])) { out[label] = scaleVal(t[i - 2]); found = true; }
+        }
+      });
+    });
+    return found ? out : null;
+  }
+  function parseChecks(text, labels, scale) {
     if (!labels || !labels.length) return null;
+    if (scale === '5') return parseScale(text, labels);
     var t = normalize(text).split(' ');
     var out = {}, found = false;
     // ordered run
@@ -1036,6 +1069,23 @@
   function handName(h) { var x = HANDS.find(function (a) { return a[0] === h; }); return x ? x[1] : ''; }
   function checklistKey(p) { return p.checkPos || R.positionKey(p.position); }
   function checklistFor(p) { var k = checklistKey(p); return k ? (S.checklists[k] || []) : []; }
+  // program grading style: 'yn' (yes/no) or '5' (1 = poor … 5 = best). Old answers keep showing in their own style.
+  function scale() { return S.program && S.program.scale === '5' ? '5' : 'yn'; }
+  function fmtCheck(v, style) {
+    if (v === 'y') return style === 'sym' ? '✓' : style === 'short' ? 'Y' : 'yes';
+    if (v === 'n') return style === 'sym' ? '✗' : style === 'short' ? 'N' : 'no';
+    if (/^[1-5]$/.test(v || '')) return v + '/5';
+    return style === 'sym' ? '—' : '-';
+  }
+  // "3/5 yes" for yes/no, "avg 3.8" for 1-5 (counts only answered items)
+  function checkSummary(cl, ch) {
+    var nums = cl.map(function (l) { return ch[l]; }).filter(function (v) { return /^[1-5]$/.test(v || ''); });
+    var yn = cl.filter(function (l) { return ch[l] === 'y' || ch[l] === 'n'; });
+    var bits = [];
+    if (yn.length || !nums.length) bits.push(cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length);
+    if (nums.length) bits.push('avg ' + (nums.reduce(function (a, b) { return a + Number(b); }, 0) / nums.length).toFixed(1));
+    return bits.join(', ');
+  }
 
   // ---------- state ----------
   function blank() {
@@ -1086,8 +1136,8 @@
     if (p.hand) bits.push('Hand ' + p.hand);
     if (p.rating) bits.push('Rating ' + p.rating);
     var cl = checklistFor(p), ch = p.checks || {};
-    if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' ' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ': ' +
-      cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? 'Y' : ch[l] === 'n' ? 'N' : '-'); }).join(', '));
+    if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' ' + checkSummary(cl, ch) + ': ' +
+      cl.map(function (l) { return l + ' ' + fmtCheck(ch[l], 'short'); }).join(', '));
     var answered = cl.length && Object.keys(ch).length;
     return p.hand || p.rating || answered ? 'Profile: ' + bits.join(' · ') : '';
   }
@@ -1380,7 +1430,7 @@
               if (mineAssigned && mineAssigned.length) { S.myPlan = {}; mineAssigned.forEach(function (x) { S.myPlan[x.game] = { half: x.half || '' }; }); }
               if (setup.profile && !S.profile) S.profile = setup.profile;
             }
-            if (setup.checklists && !S.checklistsEdited) { S.checklists = setup.checklists; S.checklistsEdited = !!setup.checklistsEdited; }
+            adoptProgram(setup.program, setup.checklists, setup.checklistsEdited);
             save(); setTimeout(function () { toast('Set up from ' + (setup.from || 'your teammate') + '’s file' + (S.backupUrl ? ': live backup on' : '')); }, 2600);
           }
           E = ev; pick = { date: '', division: '', q: '', mine: null };
@@ -1497,11 +1547,11 @@
     }
     if (target) {
       var labels = checklistFor(target);
-      if (!labels.length && /\b(yes|no|checklist|check list)\b/i.test(plan.text)) {
+      if (!labels.length && /\b(yes|no|checklist|check list)\b/i.test(plan.text)) { // answers said before the position is known: kept until it is
         var guess = R.parseChecks(plan.text, ['1', '2', '3', '4', '5']);
         if (guess) { target.pendingChecks = plan.text; note.checkPending = true; }
       }
-      var ans = labels.length ? R.parseChecks(plan.text, labels) : null;
+      var ans = labels.length ? R.parseChecks(plan.text, labels, scale()) : null;
       if (ans) { target.checks = Object.assign(target.checks || {}, ans); note.checks = ans; }
     }
     if (ids.length && plan.matchedBy !== 'carried over from last note') S.carry = { playerId: ids[0], at: now, count: 0 };
@@ -1739,18 +1789,22 @@
     if (labels.length) {
       html += '<div class="checks">' + labels.map(function (l) {
         var v = ch[l];
+        if (scale() === '5') return '<div class="chk s5"><span>' + esc(l) + '</span>' + ['1', '2', '3', '4', '5'].map(function (n) {
+          return '<button class="' + (v === n ? 'on' : '') + '" data-chk="' + p.id + '" data-label="' + esc(l) + '" data-val="' + n + '" aria-label="' + esc(l) + ' ' + n + ' of 5">' + n + '</button>'; }).join('') + '</div>';
         return '<div class="chk"><span>' + esc(l) + '</span>' +
           '<button class="y' + (v === 'y' ? ' on' : '') + '" data-chk="' + p.id + '" data-label="' + esc(l) + '" data-val="y">Yes</button>' +
           '<button class="n' + (v === 'n' ? ' on' : '') + '" data-chk="' + p.id + '" data-label="' + esc(l) + '" data-val="n">No</button></div>';
-      }).join('') + '</div><div class="help" style="margin-top:4px">Say it: “checklist yes yes no yes no” (in this order) or “' + esc(labels[0].split(' ')[0].toLowerCase()) + ' yes”.</div>';
+      }).join('') + '</div><div class="help" style="margin-top:4px">' + (scale() === '5'
+        ? '1 = poor, 5 = best. Say it: “checklist 4 3 5 2 4” (in this order) or “' + esc(labels[0].split(' ')[0].toLowerCase()) + ' 4”. Tap again to clear.'
+        : 'Say it: “checklist yes yes no yes no” (in this order) or “' + esc(labels[0].split(' ')[0].toLowerCase()) + ' yes”.') + '</div>';
     } else html += '<div class="help" style="margin-top:6px">Pick a position to show the checklist.' + (p.pendingChecks ? ' Answers you said earlier will be applied.' : '') + '</div>';
     return html + '</div>';
   }
   function miniChecks(p) {
     var labels = checklistFor(p), ch = p.checks || {};
     if (!labels.length || !Object.keys(ch).length) return '';
-    return '<span class="mini" title="' + esc(labels.map(function (l) { return l + ': ' + (ch[l] === 'y' ? 'yes' : ch[l] === 'n' ? 'no' : '—'); }).join('\n')) + '">' +
-      labels.map(function (l) { return ch[l] === 'y' ? '<span class="y">✓</span>' : ch[l] === 'n' ? '<span class="n">✗</span>' : '<span class="u">·</span>'; }).join('') + '</span>';
+    return '<span class="mini" title="' + esc(labels.map(function (l) { return l + ': ' + fmtCheck(ch[l]); }).join('\n')) + '">' +
+      labels.map(function (l) { return ch[l] === 'y' ? '<span class="y">✓</span>' : ch[l] === 'n' ? '<span class="n">✗</span>' : /^[1-5]$/.test(ch[l] || '') ? '<span class="s">' + ch[l] + '</span>' : '<span class="u">·</span>'; }).join('') + '</span>';
   }
   function stats(p, gid) {
     var all = S.notes.filter(function (n) { return n.playerIds.indexOf(p.id) >= 0; });
@@ -1802,15 +1856,86 @@
         '<button data-follow="' + p.id + '" title="Follow up" style="padding:0 6px;font-size:12px">' + (p.follow ? '★' : '☆') + '</button></div></div>';
   }
 
-  function renderChecklistEditor() {
-    $('clNote').textContent = S.checklistsEdited ? 'Your lists. One item per line, in the order you will say yes/no.'
-      : 'These are DRAFTS of common evaluation points, not your staff’s list. Replace them: one item per line, in the order you will say yes/no.';
-    if ($('clBox').open && document.activeElement && document.activeElement.dataset && document.activeElement.dataset.cl) return;
-    $('clEdit').innerHTML = Object.keys(POS_NAMES).map(function (k) {
-      return '<label>' + POS_NAMES[k] + '</label><textarea data-cl="' + k + '">' + esc((S.checklists[k] || []).join('\n')) + '</textarea>';
-    }).join('');
+  // ---------- program checklists: one set per program (e.g. Denver), shared by its whole staff; newest version wins ----------
+  var SUGGEST_COMMON = ['Size', 'Speed', 'Athleticism', 'Footwork', 'Stick skills', 'Lacrosse IQ', 'Compete level', 'Physicality', 'Off hand', 'Ground balls', 'Communication', 'Coachability'];
+  var SUGGEST_POS = { D: ['Approach', 'Takeaways', 'Slides', 'Clears'], LSM: ['Takeaways', 'Transition', 'Wing play'], SSDM: ['Slides', 'Transition', 'Approach'],
+    M: ['Dodging', 'Shooting on the run', 'Transition speed', 'Two-way play'], A: ['Dodging', 'Finishing', 'Feeding', 'Off-ball movement'],
+    G: ['Tracking', 'Positioning', 'Outlets', 'Composure'], FO: ['Clamp', 'Counters', 'Exits', 'Wing awareness'] };
+  var MAX_ITEMS = 8, progPos = 'D';
+  function touchProgram() { S.program = S.program || { name: '' }; S.program.rev = Date.now(); S.program.by = S.scout || ''; S.checklistsEdited = true; }
+  function programPayload() { return { program: S.program || null, checklists: S.checklists, checklistsEdited: !!S.checklistsEdited }; }
+  // returns true if the incoming lists replaced ours
+  function adoptProgram(prog, lists, edited) {
+    if (!lists) return false;
+    var mine = (S.program && S.program.rev) || 0, theirs = (prog && prog.rev) || 0;
+    if (theirs > mine || (!theirs && !mine && !S.checklistsEdited && edited)) {
+      S.checklists = JSON.parse(JSON.stringify(lists)); S.program = prog ? JSON.parse(JSON.stringify(prog)) : S.program; S.checklistsEdited = true; return true;
+    }
+    return false;
   }
-  $('clReset').onclick = function () { ask('Replace your checklist items with the drafts?', null, function () { S.checklists = JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)); S.checklistsEdited = false; save(); render(); }); };
+  function progName() { return (S.program && S.program.name) || ''; }
+  function renderChecklistEditor() {
+    var box = $('progView'); if (!box) return;
+    $('progSum').textContent = (progName() ? progName() + ' ' : 'Program ') + 'checklists: what your staff grades at each position';
+    if (!$('progBox').open) return;
+    if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+    var list = S.checklists[progPos] || [], pr = S.program || {};
+    var sug = SUGGEST_COMMON.concat(SUGGEST_POS[progPos] || []).filter(function (x, i, a) { return a.indexOf(x) === i && list.map(function (l) { return l.toLowerCase(); }).indexOf(x.toLowerCase()) < 0; });
+    box.innerHTML = '<p class="help">' + (S.checklistsEdited ? 'Set once for the program. Everyone on staff gets the same list; any item can be skipped on a player.'
+        : 'These are <b>drafts</b>, not your staff’s list. Change them for your program; everyone on staff gets the same list.') + '</p>' +
+      '<label for="progName">Program</label><div class="row2"><input id="progName" data-prog="name" value="' + esc(pr.name || '') + '" placeholder="e.g. Denver"></div>' +
+      '<p style="margin:8px 0 2px"><b>How you grade each item</b></p><div class="chips">' +
+        '<button data-pscale="yn" class="' + (scale() === 'yn' ? 'on' : '') + '">Yes / No</button><button data-pscale="5" class="' + (scale() === '5' ? 'on' : '') + '">1–5 scale (1 = poor, 5 = best)</button></div>' +
+      '<div class="chips">' + Object.keys(POS_NAMES).map(function (k) { return '<button data-ppos="' + k + '" class="' + (k === progPos ? 'on' : '') + '">' + esc(POS_NAMES[k]) + ' (' + (S.checklists[k] || []).length + ')</button>'; }).join('') + '</div>' +
+      '<p style="margin:8px 0 2px"><b>' + esc(POS_NAMES[progPos]) + '</b> <span class="help">in the order you’ll grade them (' + (scale() === '5' ? '“checklist 4 3 5…”' : '“checklist yes yes no…”') + ')</span></p>' +
+      (list.length ? list.map(function (l, i) {
+        return '<div class="row2"><span class="num">' + (i + 1) + '</span><input data-pitem="' + i + '" value="' + esc(l) + '" aria-label="Item ' + (i + 1) + '">' +
+          '<button data-pup="' + i + '" aria-label="Move up"' + (i ? '' : ' disabled') + '>↑</button><button data-pdown="' + i + '" aria-label="Move down"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button>' +
+          '<button data-pdel="' + i + '" aria-label="Remove">✕</button></div>'; }).join('') : '<p class="help">No checklist for this position.</p>') +
+      (list.length < MAX_ITEMS ? '<div class="row2"><input id="progAddIn" placeholder="Add an item, e.g. Footwork"><button id="progAdd" class="primary">Add</button></div>' +
+        '<p class="help" style="margin:6px 0 0">Tap to add:</p><div class="chips">' + sug.map(function (x) { return '<button data-psug="' + esc(x) + '">+ ' + esc(x) + '</button>'; }).join('') + '</div>'
+        : '<p class="help">' + MAX_ITEMS + ' items is the most per position.</p>') +
+      '<div class="row" style="margin-top:10px"><button id="progCopy" class="primary">Copy checklists for staff</button><button id="progReset" class="more">Start over from drafts</button></div>' +
+      '<p class="help" id="progMsg">' + (pr.rev ? 'Last changed ' + (pr.by ? 'by ' + esc(pr.by) + ' ' : '') + esc(new Date(pr.rev).toLocaleString([], { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })) + '. ' : '') +
+        'Staff get changes automatically with <b>Set up a teammate</b> or <b>Copy my notes</b>; or tap Copy checklists and they paste it under Two scouts.</p>';
+  }
+  function progSet(list, migrate) {
+    S.checklists[progPos] = list.slice(0, MAX_ITEMS);
+    if (migrate) S.players.forEach(function (p) { if (checklistKey(p) === progPos && p.checks && p.checks[migrate[0]]) { if (migrate[1]) p.checks[migrate[1]] = p.checks[migrate[0]]; delete p.checks[migrate[0]]; } });
+    touchProgram(); save(); render();
+  }
+  $('progBox').addEventListener('toggle', renderChecklistEditor);
+  $('progView').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; var d = b.dataset, list = (S.checklists[progPos] || []).slice();
+    if (d.ppos) { progPos = d.ppos; renderChecklistEditor(); return; }
+    if (d.pscale) { if (d.pscale === scale()) return; touchProgram(); S.program.scale = d.pscale; save(); render();
+      toast(d.pscale === '5' ? 'Grading 1–5. Yes/no answers already given stay as they are.' : 'Grading yes/no. 1–5 answers already given stay as they are.'); return; }
+    if (d.pup) { var i = +d.pup; list.splice(i - 1, 0, list.splice(i, 1)[0]); progSet(list); return; }
+    if (d.pdown) { var j = +d.pdown; list.splice(j + 1, 0, list.splice(j, 1)[0]); progSet(list); return; }
+    if (d.pdel) { var k = +d.pdel, gone = list[k]; ask('Remove “' + gone + '” from ' + POS_NAMES[progPos] + '? Yes/no answers already given for it are removed too.', null, function () { list.splice(k, 1); progSet(list, [gone, null]); }); return; }
+    if (d.psug || b.id === 'progAdd') {
+      var v = (d.psug || ($('progAddIn').value || '')).trim(); if (!v) return;
+      if (list.some(function (x) { return x.toLowerCase() === v.toLowerCase(); })) { toast('Already on the list'); return; }
+      list.push(v); if ($('progAddIn')) $('progAddIn').value = ''; document.activeElement && document.activeElement.blur && document.activeElement.blur(); progSet(list); return;
+    }
+    if (b.id === 'progCopy') {
+      var txt = JSON.stringify(Object.assign({ kind: 'scoutnotes-program', v: 1, from: S.scout || '' }, programPayload()));
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { $('progMsg').textContent = 'Copied. Send it to your staff; they paste it under Two scouts → Add teammate’s notes.'; }, function () { toast('Copy failed; try again'); });
+      return;
+    }
+    if (b.id === 'progReset') ask('Replace every position’s checklist with the drafts?', null, function () { S.checklists = JSON.parse(JSON.stringify(DEFAULT_CHECKLISTS)); S.program = { name: progName() }; S.checklistsEdited = false; touchProgram(); S.checklistsEdited = false; save(); render(); });
+  });
+  $('progView').addEventListener('change', function (e) {
+    var t = e.target, d = t.dataset;
+    if (d.prog === 'name') { touchProgram(); S.program.name = t.value.trim(); save(); t.blur(); render(); toast('Program: ' + (S.program.name || 'no name')); }
+    if (d.pitem != null) {
+      var list = (S.checklists[progPos] || []).slice(), i = +d.pitem, old = list[i], v = t.value.trim();
+      if (!v) { t.value = old; toast('Use ✕ to remove an item'); return; }
+      if (v === old) return;
+      list[i] = v; t.blur(); progSet(list, [old, v]); toast('Renamed; answers kept');
+    }
+  });
+  $('progView').addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.id === 'progAddIn') { e.preventDefault(); $('progAdd').click(); } });
   // live coverage board: every rostered player in this game, lit up once they have a note here
   function renderBoard() {
     var g = game(); if (!g) { $('board').innerHTML = ''; return; }
@@ -2227,7 +2352,7 @@
     if (ds.scout) { S.scout = e.target.value.trim().toUpperCase().slice(0, 4); save(); render(); if (S.scout) toast('Notes will be marked ' + S.scout); }
     if (ds.pos) {
       var pp = player(ds.pos); pp.checkPos = e.target.value || null;
-      if (pp.pendingChecks && checklistFor(pp).length) { var a2 = R.parseChecks(pp.pendingChecks, checklistFor(pp)); if (a2) pp.checks = Object.assign(pp.checks || {}, a2); delete pp.pendingChecks; }
+      if (pp.pendingChecks && checklistFor(pp).length) { var a2 = R.parseChecks(pp.pendingChecks, checklistFor(pp), scale()); if (a2) pp.checks = Object.assign(pp.checks || {}, a2); delete pp.pendingChecks; }
       save(); render();
     }
     if (ds.cl) { S.checklists[ds.cl] = e.target.value.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 8); S.checklistsEdited = true; save(); render(); toast(POS_NAMES[ds.cl] + ' checklist saved'); }
@@ -2268,8 +2393,8 @@
           s.all.length + ' note' + (s.all.length === 1 ? '' : 's') + ' in ' + s.games + ' game' + (s.games === 1 ? '' : 's') + ' (+' + s.plus + ' / −' + s.minus + ')', s.tags.length && ('Seen: ' + s.tags.join(', '))].filter(Boolean).join(' · '), '');
         var cl = checklistFor(p), ch = p.checks || {};
         if (cl.length && Object.keys(ch).length) {
-          lines.push('**' + POS_NAMES[checklistKey(p)] + ' checklist:** ' + cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? '✓' : ch[l] === 'n' ? '✗' : '—'); }).join(' · ') +
-            ' (' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ')', '');
+          lines.push('**' + POS_NAMES[checklistKey(p)] + ' checklist:** ' + cl.map(function (l) { return l + ' ' + fmtCheck(ch[l], 'sym'); }).join(' · ') +
+            ' (' + checkSummary(cl, ch) + ')', '');
         }
         s.all.forEach(function (n) { lines.push('- ' + (n.scout ? n.scout + ': ' : '') + (n.starred ? '★ ' : '') + '[' + [noteGameTag(n), n.period].filter(Boolean).join(' · ') + '] ' + n.text + (n.tone === 'plus' ? ' (+)' : n.tone === 'minus' ? ' (−)' : '')); });
         lines.push('');
@@ -2289,7 +2414,7 @@
         rows.push([g.date, g.time, g.field, gameLabel(g.teamIds ? g : null), n.period, p ? team(p.teamId).name : '', p ? p.number : '', p ? p.first : '', p ? p.last : '',
           p ? p.position : '', p ? p.grad : '', p ? p.school : '', p && p.committed ? 'yes' : '', p ? (p.rating || '') : '', p && p.follow ? 'yes' : '',
           n.text, (n.tags || []).join('; '), n.tone, n.starred ? 'yes' : '', n.by, n.ts,
-          p ? checklistFor(p).map(function (l) { var v = (p.checks || {})[l]; return l + ': ' + (v === 'y' ? 'yes' : v === 'n' ? 'no' : '-'); }).join('; ') : '', p ? (p.hand || '') : '']);
+          p ? checklistFor(p).map(function (l) { var v = (p.checks || {})[l]; return l + ': ' + fmtCheck(v); }).join('; ') : '', p ? (p.hand || '') : '']);
       });
     });
     return rows.map(function (r) { return r.map(q).join(','); }).join('\n');
@@ -2315,8 +2440,8 @@
       if (p.grad) bits.push('Class of ' + p.grad);
       if (p.hand) bits.push('Hand ' + p.hand);
       var cl = checklistFor(p), ch = p.checks || {};
-      if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' checklist ' + cl.filter(function (l) { return ch[l] === 'y'; }).length + '/' + cl.length + ': ' +
-        cl.map(function (l) { return l + ' ' + (ch[l] === 'y' ? 'Y' : ch[l] === 'n' ? 'N' : '-'); }).join(', '));
+      if (cl.length && Object.keys(ch).length) bits.push(POS_NAMES[checklistKey(p)] + ' checklist ' + checkSummary(cl, ch) + ': ' +
+        cl.map(function (l) { return l + ' ' + fmtCheck(ch[l], 'short'); }).join(', '));
       S.notes.filter(function (n) { return n.playerIds.indexOf(p.id) >= 0; }).forEach(function (n) {
         var g = gameById(n.gameId), opp = g ? g.teamIds.filter(function (t) { return t !== p.teamId; })[0] : null;
         bits.push((n.scout ? n.scout + ' ' : '') + (n.starred ? '★ ' : '') + (g && g.time ? g.time + ' ' : '') + (opp ? 'vs ' + shortTeam(team(opp).name) + ': ' : '') + n.text);
@@ -2340,7 +2465,7 @@
     var players = S.players.filter(function (p) { return p.hand || p.rating || p.follow || p.checkPos || (p.checks && Object.keys(p.checks).length); }).map(function (p) {
       var k = pkey(p); k.hand = p.hand || null; k.rating = p.rating || null; k.follow = !!p.follow; k.checkPos = p.checkPos || null; k.checks = p.checks || {}; return k;
     });
-    return JSON.stringify({ kind: 'scoutnotes-share', v: 1, scout: S.scout || '', event: E ? E.name : '', plan: E ? planList() : [], notes: notes, players: players });
+    return JSON.stringify(Object.assign({ kind: 'scoutnotes-share', v: 1, scout: S.scout || '', event: E ? E.name : '', plan: E ? planList() : [], notes: notes, players: players }, programPayload()));
   }
   function ensureGameQuiet(key) {
     var g = S.games.find(function (x) { return x.eventKey === key; }); if (g) return g;
@@ -2356,7 +2481,9 @@
   }
   function addShared(text) {
     var d = JSON.parse(String(text).trim());
+    if (d && d.kind === 'scoutnotes-program') { var got = adoptProgram(d.program, d.checklists, d.checklistsEdited); save(); render(); return { program: true, updated: got, name: (d.program && d.program.name) || '', scout: d.from || 'teammate' }; }
     if (!d || d.kind !== 'scoutnotes-share') throw new Error('not a share');
+    var progUpdated = adoptProgram(d.program, d.checklists, d.checklistsEdited);
     if (!E) throw new Error('Load the event file first');
     var have = {}; S.notes.forEach(function (n) { have[n.id] = true; });
     var added = 0, conflicts = [];
@@ -2376,7 +2503,7 @@
       if (k.follow) p.follow = true;
       if (k.checkPos && !p.checkPos && !R.positionKey(p.position)) p.checkPos = k.checkPos;
       p.checks = p.checks || {};
-      Object.keys(k.checks || {}).forEach(function (l) { if (!p.checks[l]) p.checks[l] = k.checks[l]; else if (p.checks[l] !== k.checks[l]) diff.push(l + ' ' + (k.checks[l] === 'y' ? 'yes' : 'no')); });
+      Object.keys(k.checks || {}).forEach(function (l) { if (!p.checks[l]) p.checks[l] = k.checks[l]; else if (p.checks[l] !== k.checks[l]) diff.push(l + ' ' + fmtCheck(k.checks[l])); });
       if (diff.length) conflicts.push({ p: p, text: 'Differs from yours: ' + diff.join(', ') });
     });
     conflicts.forEach(function (c) {
@@ -2392,12 +2519,12 @@
     if (d.scout && d.plan) { S.matePlans = S.matePlans || {}; S.matePlans[d.scout] = d.plan; }
     if (d.scout) { S.mateMerged = S.mateMerged || {}; S.mateMerged[d.scout] = new Date().toISOString(); }
     save(); render();
-    return { added: added, conflicts: conflicts.length, scout: d.scout || 'teammate' };
+    return { added: added, conflicts: conflicts.length, scout: d.scout || 'teammate', progUpdated: progUpdated };
   }
   $('setupMate').onclick = function () {
     if (!E) { toast('Load the event file first'); return; }
     var data = JSON.stringify({ kind: 'scoutnotes-setup', v: 1, from: S.scout || '', made: new Date().toISOString(), backupUrl: S.backupUrl || null,
-      checklists: S.checklists, checklistsEdited: !!S.checklistsEdited, plan: planList(), profile: S.profile || null, assigned: S.assigned || null, event: E });
+      checklists: S.checklists, checklistsEdited: !!S.checklistsEdited, program: S.program || null, plan: planList(), profile: S.profile || null, assigned: S.assigned || null, event: E });
     var name = 'Scout-Notes-setup-from-' + (S.scout || 'me') + '.json', link = location.origin + location.pathname;
     var file = null; try { file = new File([data], name, { type: 'application/json' }); } catch (e) {}
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -2413,7 +2540,9 @@
     (navigator.clipboard ? navigator.clipboard.writeText(shareJSON()) : Promise.reject()).then(function () { $('shareMsg').textContent = 'Copied. Paste it in a message to your teammate.'; }, function () { toast('Copy failed; try again'); });
   };
   $('shareAdd').onclick = function () {
-    try { var r = addShared($('shareText').value); $('shareText').value = ''; toast('Added ' + r.added + ' notes from ' + r.scout + (r.conflicts ? ' · ' + r.conflicts + ' differences noted' : '')); }
+    try { var r = addShared($('shareText').value); $('shareText').value = '';
+      if (r.program) { toast(r.updated ? (r.name || 'Program') + ' checklists updated from ' + r.scout : 'You already have these checklists (or newer)'); return; }
+      toast('Added ' + r.added + ' notes from ' + r.scout + (r.conflicts ? ' · ' + r.conflicts + ' differences noted' : '') + (r.progUpdated ? ' · checklists updated' : '')); }
     catch (err) { toast(/event file/.test(err.message) ? err.message : 'That isn’t copied Scout Notes text'); }
   };
   $('copySheet').onclick = function () {
